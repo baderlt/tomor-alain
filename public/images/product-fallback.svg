@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 900 900" role="img" aria-labelledby="title desc">
+  <title id="title">Product image unavailable</title>
+  <desc id="desc">Default product placeholder used when the product image cannot be loaded.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff9ed"/>
+      <stop offset="1" stop-color="#ead9b6"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d99a16"/>
+      <stop offset="1" stop-color="#ffbf2f"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="900" fill="url(#bg)"/>
+  <circle cx="450" cy="450" r="262" fill="#fff" opacity=".68"/>
+  <path fill="url(#gold)" d="M450 208c24 78 87 141 165 165-78 24-141 87-165 165-24-78-87-141-165-165 78-24 141-87 165-165Z"/>
+  <path fill="none" stroke="#9b6300" stroke-linecap="round" stroke-linejoin="round" stroke-width="28" d="M268 620h364l-72-170-82 86-74-142-80 226Z"/>
+  <circle cx="577" cy="311" r="35" fill="#9b6300" opacity=".85"/>
+  <text x="450" y="735" text-anchor="middle" font-family="Arial, sans-serif" font-size="38" font-weight="700" fill="#5f3b06">Image produit</text>
+</svg>
