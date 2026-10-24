@@ -19,7 +19,9 @@ use App\Services\Payments\TabbyWebhookRegistration;
 use App\Services\Payments\TamaraService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use RuntimeException;
 use Throwable;
 
 class SettingsController extends Controller
@@ -102,7 +104,12 @@ class SettingsController extends Controller
             foreach (['logo', 'favicon'] as $field) {
                 if ($request->hasFile($field)) {
                     $oldImagePaths[] = Setting::where('key', $field)->value('value');
-                    $data[$field] = $images->store($request->file($field), 'branding');
+                    try {
+                        $data[$field] = $images->store($request->file($field), 'branding');
+                    } catch (RuntimeException $exception) {
+                        report($exception);
+                        throw ValidationException::withMessages([$field => __('admin.image_invalid')]);
+                    }
                     $newImagePaths[] = $data[$field];
                 }
             }
@@ -120,11 +127,6 @@ class SettingsController extends Controller
                     'title_en' => $titles[$section->id]['en'] ?? $section->title_en,
                 ]));
             });
-
-            // Clear again after commit so concurrent storefront requests cannot
-            // repopulate the cache with pre-transaction values.
-            Setting::clearCache();
-            $cart->invalidate();
         } catch (Throwable $exception) {
             foreach ($newImagePaths as $path) {
                 $images->delete($path);
@@ -136,6 +138,10 @@ class SettingsController extends Controller
         foreach (array_filter($oldImagePaths) as $path) {
             $images->delete($path);
         }
+
+        // These run after commit; a cache failure must not delete committed images.
+        Setting::clearCache();
+        $cart->invalidate();
 
         return back()->with('success', __('admin.saved'));
     }

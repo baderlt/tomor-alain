@@ -33,7 +33,18 @@ class ImageService
 
         try {
             if (extension_loaded('imagick')) {
-                $this->createWithImagick($file->getRealPath(), $directory, $uuid, $profile, $written);
+                try {
+                    $this->createWithImagick($file->getRealPath(), $directory, $uuid, $profile, $written);
+                } catch (\ImagickException $exception) {
+                    if (! function_exists('imagecreatefromstring') || ! function_exists('imagewebp')) {
+                        throw $exception;
+                    }
+                    if ($written !== [] && ! Storage::disk('public')->delete($written)) {
+                        throw new RuntimeException('Incomplete image derivatives could not be removed.', previous: $exception);
+                    }
+                    $written = [];
+                    $this->createWithGd($file, $directory, $uuid, $profile, $written);
+                }
             } else {
                 $this->createWithGd($file, $directory, $uuid, $profile, $written);
             }
@@ -118,27 +129,36 @@ class ImageService
         }
     }
 
-    private function createWithImagick(string $sourcePath, string $directory, string $uuid, array $profile, array &$written): void
+    protected function createWithImagick(string $sourcePath, string $directory, string $uuid, array $profile, array &$written): void
     {
         $image = new \Imagick;
-        $image->setResourceLimit(\Imagick::RESOURCETYPE_MEMORY, 256 * 1024 * 1024);
-        $image->setResourceLimit(\Imagick::RESOURCETYPE_MAP, 512 * 1024 * 1024);
-        $image->readImage($sourcePath);
-        $image->setIteratorIndex(0);
-        $image->autoOrient();
-        $image->stripImage();
-        $image->setImageColorspace(\Imagick::COLORSPACE_SRGB);
-        foreach ($profile as $width => $targetBytes) {
-            $copy = clone $image;
-            if ($copy->getImageWidth() > $width) {
-                $copy->thumbnailImage($width, 0, true, true);
+        try {
+            $image->setResourceLimit(\Imagick::RESOURCETYPE_MEMORY, 256 * 1024 * 1024);
+            $image->setResourceLimit(\Imagick::RESOURCETYPE_MAP, 512 * 1024 * 1024);
+            $image->readImage($sourcePath.'[0]');
+            $image->setIteratorIndex(0);
+            $image->autoOrient();
+            $image->stripImage();
+            $image->setImageColorspace(\Imagick::COLORSPACE_SRGB);
+            foreach ($profile as $width => $targetBytes) {
+                $copy = clone $image;
+                try {
+                    if ($copy->getImageWidth() > $width) {
+                        $height = max(1, (int) round($copy->getImageHeight() * $width / $copy->getImageWidth()));
+                        // Best-fit/fill requires two non-zero box dimensions. These
+                        // explicit dimensions preserve the aspect ratio without padding.
+                        $copy->thumbnailImage($width, $height, false, false);
+                    }
+                    $copy->setImageFormat('webp');
+                    $blob = $this->encodeImagick($copy, $targetBytes);
+                } finally {
+                    $copy->clear();
+                }
+                $this->write($directory, $uuid, $width, $blob, $written);
             }
-            $copy->setImageFormat('webp');
-            $blob = $this->encodeImagick($copy, $targetBytes);
-            $copy->clear();
-            $this->write($directory, $uuid, $width, $blob, $written);
+        } finally {
+            $image->clear();
         }
-        $image->clear();
     }
 
     private function encodeImagick(\Imagick $image, int $targetBytes): string
@@ -147,7 +167,7 @@ class ImageService
         foreach ([80, 74, 68, 62, 56, 50, 44, 38] as $quality) {
             $image->setImageCompressionQuality($quality);
             $image->setOption('webp:method', '5');
-            $candidate = $image->getImagesBlob();
+            $candidate = $image->getImageBlob();
             if ($best === '' || strlen($candidate) < strlen($best)) {
                 $best = $candidate;
             }
@@ -156,30 +176,59 @@ class ImageService
             }
         }
 
+        if ($best === '') {
+            throw new \ImagickException('Imagick could not encode WebP.');
+        }
+
         return $best;
     }
 
-    private function createWithGd(UploadedFile $file, string $directory, string $uuid, array $profile, array &$written): void
+    protected function createWithGd(UploadedFile $file, string $directory, string $uuid, array $profile, array &$written): void
     {
+        $this->assertGdMemoryBudget($file, $profile);
         $contents = file_get_contents($file->getRealPath(), false, null, 0, self::MAX_SOURCE_BYTES + 1);
         $source = is_string($contents) ? @imagecreatefromstring($contents) : false;
         unset($contents);
         if (! $source) {
             throw new RuntimeException('GD could not decode the source.');
         }
-        $source = $this->orientJpeg($source, $file);
-        foreach ($profile as $width => $targetBytes) {
-            $targetWidth = min($width, imagesx($source));
-            $targetHeight = max(1, (int) round(imagesy($source) * ($targetWidth / imagesx($source))));
-            $canvas = imagecreatetruecolor($targetWidth, $targetHeight);
-            imagealphablending($canvas, false);
-            imagesavealpha($canvas, true);
-            imagecopyresampled($canvas, $source, 0, 0, 0, 0, $targetWidth, $targetHeight, imagesx($source), imagesy($source));
-            $blob = $this->encodeGd($canvas, $targetBytes);
-            imagedestroy($canvas);
-            $this->write($directory, $uuid, $width, $blob, $written);
+        try {
+            $source = $this->orientJpeg($source, $file);
+            foreach ($profile as $width => $targetBytes) {
+                $targetWidth = min($width, imagesx($source));
+                $targetHeight = max(1, (int) round(imagesy($source) * ($targetWidth / imagesx($source))));
+                $canvas = imagecreatetruecolor($targetWidth, $targetHeight);
+                try {
+                    imagealphablending($canvas, false);
+                    imagesavealpha($canvas, true);
+                    if (! imagecopyresampled($canvas, $source, 0, 0, 0, 0, $targetWidth, $targetHeight, imagesx($source), imagesy($source))) {
+                        throw new RuntimeException('GD could not resize the source.');
+                    }
+                    $blob = $this->encodeGd($canvas, $targetBytes);
+                } finally {
+                    imagedestroy($canvas);
+                }
+                $this->write($directory, $uuid, $width, $blob, $written);
+            }
+        } finally {
+            imagedestroy($source);
         }
-        imagedestroy($source);
+    }
+
+    private function assertGdMemoryBudget(UploadedFile $file, array $profile): void
+    {
+        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+        if ($limit < 0) {
+            return;
+        }
+        [$width, $height] = getimagesize($file->getRealPath());
+        $scale = min(1, max(array_keys($profile)) / min($width, $height));
+        // Allow for decoding, EXIF rotation, the largest canvas and encoder
+        // buffers before GD allocates memory that could cause an uncatchable fatal.
+        $required = $file->getSize() + $width * $height * (12 + 8 * $scale * $scale) + 16 * 1024 * 1024;
+        if (memory_get_usage(true) + $required > $limit) {
+            throw new RuntimeException('Insufficient memory to process this image safely with GD.');
+        }
     }
 
     private function encodeGd(\GdImage $image, int $targetBytes): string
@@ -205,11 +254,16 @@ class ImageService
 
     private function write(string $directory, string $uuid, int $width, string $blob, array &$written): void
     {
+        $info = @getimagesizefromstring($blob);
+        if (($info['mime'] ?? null) !== 'image/webp' || $info[0] < 1 || $info[1] < 1) {
+            throw new RuntimeException('An invalid WebP derivative was produced.');
+        }
         $path = "{$directory}/{$uuid}-{$width}.webp";
+        // Track the attempted path as well: a failed write can leave a partial file.
+        $written[] = $path;
         if (! Storage::disk('public')->put($path, $blob)) {
             throw new RuntimeException('A derivative could not be stored.');
         }
-        $written[] = $path;
     }
 
     private function orientJpeg(\GdImage $image, UploadedFile $file): \GdImage
