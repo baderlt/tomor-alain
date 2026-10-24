@@ -34,6 +34,7 @@ class AdminSettingsImageTest extends TestCase
     {
         $images = new ImageService;
         $oldPaths = $this->oldBranding();
+        Setting::allCached();
         $this->put(route('admin.settings.update'), $this->payload() + [
             'logo' => UploadedFile::fake()->image('logo.png', 600, 200),
             'favicon' => $this->favicon($format),
@@ -53,6 +54,13 @@ class AdminSettingsImageTest extends TestCase
             }
         }
         $this->assertCount(6, Storage::disk('public')->allFiles());
+
+        $response = $this->get(route('contact.create'))->assertOk();
+        $footer = (string) str($response->getContent())->after('<footer class="store-footer">')->before('</footer>');
+        $logoPath = Setting::where('key', 'logo')->value('value');
+        $this->assertStringContainsString('src="'.$images->url($logoPath, 160).'"', $footer);
+        $this->assertStringNotContainsString($images->url($oldPaths['logo'], 160), $footer);
+        $this->assertStringNotContainsString('store-brand-mark', $footer);
     }
 
     public function test_second_upload_failure_cleans_new_logo_and_preserves_old_settings(): void

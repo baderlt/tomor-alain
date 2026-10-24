@@ -168,7 +168,11 @@
         <div class="container footer-main">
             <div class="footer-about">
                 <a class="store-brand footer-brand" href="{{ route('home') }}">
-                    <span class="store-brand-mark" aria-hidden="true">M</span>
+                    @if(! empty($storeSettings['logo']))
+                        <img src="{{ app(\App\Services\ImageService::class)->url($storeSettings['logo'], 160) }}" alt="" width="120" height="48" loading="lazy" decoding="async">
+                    @else
+                        <span class="store-brand-mark" aria-hidden="true">M</span>
+                    @endif
                     <strong>{{ $siteName }}</strong>
                 </a>
                 <p>{{ $storeSettings['footer_text'] ?? __('store.footer_default') }}</p>
