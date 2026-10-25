@@ -5,6 +5,8 @@ namespace App\Services\Notifications;
 use App\Exceptions\NotificationException;
 use App\Models\NotificationChannel;
 use App\Models\Order;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Lang;
@@ -87,24 +89,30 @@ class TwilioWhatsAppService
 
     private function send(Order $order, string $accountSid, string $authToken, array $payload): string
     {
+        $url = self::API_BASE."/{$accountSid}/Messages.json";
 
         try {
             $response = Http::acceptJson()
                 ->asForm()
                 ->withBasicAuth($accountSid, $authToken)
-                ->connectTimeout(3)
-                ->timeout(10)
-                ->post(self::API_BASE."/{$accountSid}/Messages.json", $payload);
+                ->withoutRedirecting()
+                ->connectTimeout(8)
+                ->timeout(15)
+                ->post($url, $payload);
         } catch (ConnectionException $exception) {
-            Log::warning('Twilio WhatsApp request outcome is uncertain.', [
+            $context = $this->connectionFailureContext($exception, $url);
+            $uncertain = ! $context['retryable_before_send'];
+
+            Log::warning('Twilio WhatsApp connection failed.', [
                 'order_id' => $order->id,
                 'code' => 'connection_error',
-            ]);
+                'delivery_uncertain' => $uncertain,
+            ] + $context);
 
             throw new NotificationException(
                 'Twilio could not be reached.',
                 'connection_error',
-                true,
+                $uncertain,
                 $exception,
             );
         }
@@ -125,6 +133,55 @@ class TwilioWhatsAppService
         }
 
         return $messageSid;
+    }
+
+    private function connectionFailureContext(ConnectionException $exception, string $url): array
+    {
+        $previous = $exception->getPrevious();
+        $transportException = $previous instanceof ConnectException || $previous instanceof RequestException;
+        $stats = $transportException ? $previous->getHandlerContext() : [];
+        $errno = is_int($stats['errno'] ?? null) ? $stats['errno'] : null;
+        $context = [
+            'curl_errno' => $errno,
+            'failure_phase' => match ($errno) {
+                5 => 'proxy_dns',
+                6 => 'dns',
+                7 => 'connect',
+                28 => 'timeout',
+                35 => 'tls_handshake',
+                52 => 'empty_reply',
+                60 => 'tls_certificate',
+                default => 'unknown',
+            },
+        ];
+
+        // Log only numeric transport data, never exception text, URLs, headers or payloads.
+        foreach (['http_code', 'request_size', 'size_upload', 'namelookup_time', 'connect_time',
+            'appconnect_time', 'pretransfer_time', 'starttransfer_time', 'total_time'] as $key) {
+            $value = $stats[$key] ?? null;
+            if (is_numeric($value) && is_finite((float) $value) && (float) $value >= 0) {
+                $context[$key] = (float) $value;
+            }
+        }
+
+        $sameRequest = $transportException
+            && $previous->getRequest()->getMethod() === 'POST'
+            && (string) $previous->getRequest()->getUri() === $url
+            && ! ($previous instanceof RequestException && $previous->hasResponse());
+        $noRequestEvidence = ($context['http_code'] ?? 0) == 0
+            && ($context['request_size'] ?? 0) == 0
+            && ($context['size_upload'] ?? 0) == 0;
+        $beforeSendTimeout = $errno === 28;
+        foreach (['http_code', 'request_size', 'size_upload', 'pretransfer_time', 'starttransfer_time'] as $key) {
+            $beforeSendTimeout = $beforeSendTimeout && isset($context[$key]) && $context[$key] === 0.0;
+        }
+
+        // Connection failures use queue retries only when no submission was possible.
+        // Redirects are disabled so another request cannot hide an earlier provider submission.
+        $context['retryable_before_send'] = $sameRequest && $noRequestEvidence
+            && (in_array($errno, [5, 6, 7], true) || $beforeSendTimeout);
+
+        return $context;
     }
 
     private function messageBody(Order $order, bool $pendingMyFatoorahReview = false): string
