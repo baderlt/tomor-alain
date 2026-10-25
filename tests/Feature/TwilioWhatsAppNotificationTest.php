@@ -2,17 +2,23 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\NotificationException;
 use App\Jobs\SendAdminWhatsAppOrderNotification;
 use App\Models\NotificationChannel;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Notifications\TwilioWhatsAppService;
 use Database\Seeders\DatabaseSeeder;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Psr7\Request as Psr7Request;
+use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -369,6 +375,134 @@ class TwilioWhatsAppNotificationTest extends TestCase
         (new SendAdminWhatsAppOrderNotification($order->id, $job->event))
             ->handle(app(TwilioWhatsAppService::class));
         Http::assertNothingSent();
+    }
+
+    public function test_definite_pre_send_failures_can_use_queue_retries_and_recover_once(): void
+    {
+        $this->configureChannel('HX'.str_repeat('c', 32));
+        $failure = null;
+        $calls = 0;
+        Http::fake(function (Request $request, array $options) use (&$failure, &$calls) {
+            $calls++;
+            $this->assertFalse($options['allow_redirects']);
+            $this->assertSame(8, $options['connect_timeout']);
+            $this->assertSame(15, $options['timeout']);
+            if ($failure) {
+                $exception = $failure;
+                $failure = null;
+                throw $exception;
+            }
+
+            return Http::response(['sid' => 'MM'.str_repeat('d', 32)], 201);
+        });
+
+        $contexts = [
+            ['errno' => 5], ['errno' => 6], ['errno' => 7],
+            ['errno' => 28, 'http_code' => 0, 'request_size' => 0, 'size_upload' => 0,
+                'pretransfer_time' => 0, 'starttransfer_time' => 0, 'total_time' => 8],
+        ];
+        foreach ($contexts as $context) {
+            $order = $this->order('cod', 'pending');
+            $job = new SendAdminWhatsAppOrderNotification($order->id);
+            $this->assertSame('mail', $job->queue);
+            $this->assertSame(4, $job->tries);
+            $this->assertSame([30, 120, 600], $job->backoff());
+            $failure = $this->transportFailure($context);
+
+            try {
+                $job->handle(app(TwilioWhatsAppService::class));
+                $this->fail('A provably unsent request must be released to the queue retry policy.');
+            } catch (NotificationException $exception) {
+                $this->assertFalse($exception->deliveryUncertain);
+            }
+            $this->assertDatabaseHas('order_notification_deliveries', [
+                'order_id' => $order->id, 'status' => 'failed', 'error_code' => 'connection_error',
+            ]);
+
+            $job->handle(app(TwilioWhatsAppService::class));
+            $job->handle(app(TwilioWhatsAppService::class));
+            $this->assertDatabaseHas('order_notification_deliveries', [
+                'order_id' => $order->id, 'status' => 'sent', 'external_id' => 'MM'.str_repeat('d', 32),
+            ]);
+        }
+        $this->assertSame(8, $calls);
+        $this->assertDatabaseCount('order_notification_deliveries', 4);
+    }
+
+    public function test_unknown_or_possibly_submitted_cod_requests_remain_uncertain(): void
+    {
+        $this->configureChannel('HX'.str_repeat('c', 32));
+        $failure = null;
+        $calls = 0;
+        Http::fake(function () use (&$failure, &$calls) {
+            $calls++;
+            throw $failure;
+        });
+        $failures = [
+            $this->transportFailure(['errno' => 28, 'request_size' => 600, 'size_upload' => 200]),
+            $this->transportFailure(['errno' => 28]),
+            $this->transportFailure(['errno' => 52]),
+            $this->transportFailure(['errno' => 35]),
+            $this->transportFailure(['errno' => 6, 'request_size' => 600]),
+            $this->transportFailure(['errno' => 28, 'http_code' => 0, 'request_size' => 0,
+                'size_upload' => 0, 'pretransfer_time' => 0.1, 'starttransfer_time' => 0]),
+            $this->transportFailure(['errno' => 6], 'https://other.example/Messages.json'),
+            $this->transportFailure(['errno' => 6], response: new Psr7Response(201)),
+            new ConnectionException('Outcome unknown.'),
+        ];
+        foreach ($failures as $failure) {
+            $order = $this->order('cod', 'pending');
+            $job = new SendAdminWhatsAppOrderNotification($order->id);
+            $job->handle(app(TwilioWhatsAppService::class));
+            $job->handle(app(TwilioWhatsAppService::class));
+            $this->assertDatabaseHas('order_notification_deliveries', [
+                'order_id' => $order->id, 'status' => 'uncertain', 'error_code' => 'connection_error',
+            ]);
+        }
+        $this->assertSame(count($failures), $calls);
+        $this->assertDatabaseCount('order_notification_deliveries', count($failures));
+    }
+
+    public function test_connection_diagnostics_exclude_secrets_and_customer_data(): void
+    {
+        $this->configureChannel();
+        $order = $this->order('cod', 'pending');
+        Log::spy();
+        $exception = $this->transportFailure([
+            'errno' => 28, 'http_code' => 0, 'request_size' => 600, 'size_upload' => 200,
+            'namelookup_time' => 0.01, 'connect_time' => 0.1, 'appconnect_time' => 0.2,
+            'total_time' => 15, 'url' => 'PRIVATE_URL', 'error' => 'PRIVATE_ERROR',
+            'primary_ip' => 'PRIVATE_IP', 'pretransfer_time' => ['PRIVATE_VALUE'],
+        ]);
+        Http::fake(fn () => throw $exception);
+        (new SendAdminWhatsAppOrderNotification($order->id))->handle(app(TwilioWhatsAppService::class));
+
+        Log::shouldHaveReceived('warning')->once()->withArgs(function (string $message, array $context) use ($order): bool {
+            $encoded = json_encode($context);
+
+            return $context['order_id'] === $order->id
+                && $context['curl_errno'] === 28
+                && $context['failure_phase'] === 'timeout'
+                && $context['delivery_uncertain'] === true
+                && $context['retryable_before_send'] === false
+                && $context['total_time'] === 15.0
+                && ! array_key_exists('pretransfer_time', $context)
+                && ! str_contains($encoded, 'PRIVATE_')
+                && ! str_contains($encoded, $this->accountSid)
+                && ! str_contains($encoded, $this->authToken)
+                && ! str_contains($encoded, $order->phone)
+                && ! array_key_exists('exception', $context);
+        });
+    }
+
+    private function transportFailure(array $context, ?string $url = null, ?Psr7Response $response = null): ConnectionException
+    {
+        $request = new Psr7Request('POST', $url ?? "https://api.twilio.com/2010-04-01/Accounts/{$this->accountSid}/Messages.json");
+        $previous = $response || ($context['errno'] ?? null) === 5
+            ? new RequestException('PRIVATE_ERROR', $request, $response, null, $context)
+            : new ConnectException('PRIVATE_ERROR', $request, null, $context);
+
+        return new ConnectionException('PRIVATE_ERROR', 0, $previous);
     }
 
     private function configureChannel(?string $contentSid = null, ?string $failedContentSid = null): void
