@@ -768,7 +768,7 @@ body.feedback-modal-open .mobile-cart-bar,body.feedback-modal-open .whatsapp-but
     .catalog-page .catalog-section.compact-catalog { padding: 0 0 96px; background: linear-gradient(180deg, #fff 0, #fff 360px, #fbfaf7 720px); }
     .catalog-page .catalog-category-shell { top: 136px; padding-block: 13px; border-block-end: 1px solid rgba(218, 208, 190, .75); background: rgba(255, 255, 255, .93); box-shadow: 0 12px 30px rgba(34, 27, 16, .045); }
     .catalog-page .catalog-category-nav { max-width: 940px; margin-inline: auto; padding: 6px; border: 1px solid var(--store-line); border-radius: 18px; background: var(--store-soft); }
-    .catalog-page .catalog-category-track { justify-content: center; gap: 6px; padding: 0; cursor: default; }
+    .catalog-page .catalog-category-track { justify-content: safe center; gap: 6px; padding: 0; cursor: default; }
     .catalog-page .catalog-category-item { min-height: 43px; justify-content: center; padding: 0 21px; border-radius: 12px; color: #625d54; font-size: .84rem; transition: color .2s, background .2s, box-shadow .2s, transform .2s; }
     .catalog-page .catalog-category-item::after { display: none; }
     .catalog-page .catalog-category-item:hover { background: #fff; color: var(--store-ink); transform: translateY(-1px); }

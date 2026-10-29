@@ -174,12 +174,12 @@ document.querySelectorAll('[data-category-swiper]').forEach((swiper) => {
         pointerStart = event.clientX;
         scrollStart = track.scrollLeft;
         dragged = false;
-        track.setPointerCapture(pointerId);
     });
     track.addEventListener('pointermove', (event) => {
         if (event.pointerId !== pointerId) return;
         const distance = event.clientX - pointerStart;
         if (Math.abs(distance) > 8) {
+            if (!dragged) track.setPointerCapture(pointerId);
             dragged = true;
             track.classList.add('dragging');
             track.scrollLeft = scrollStart - distance;
@@ -194,7 +194,7 @@ document.querySelectorAll('[data-category-swiper]').forEach((swiper) => {
     track.addEventListener('pointercancel', endDrag);
     track.addEventListener('click', (event) => {
         if (dragged) {
-            event.preventDefault();
+            if (event.detail !== 0) event.preventDefault();
             dragged = false;
         }
     }, true);
