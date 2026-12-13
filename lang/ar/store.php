@@ -32,7 +32,7 @@ return [
     'premium_store' => 'متجر إلكتروني مميز', 'your_cart' => 'سلتك', 'your_selection' => 'اختياراتك', 'close' => 'إغلاق',
     'remove' => 'حذف المنتج', 'decrease_quantity' => 'تقليل الكمية', 'increase_quantity' => 'زيادة الكمية',
     'shipping_checkout_note' => 'يتم تأكيد تفاصيل التوصيل عند إتمام الطلب.', 'delivery_message' => 'توصيل في جميع انحاء الإمارات',
-    'delivery_timing' => '🚚 التوصيل داخل العين في نفس اليوم، والتوصيل إلى باقي الإمارات في اليوم التالي.',
+    'delivery_timing' => '🚚 التوصيل خلال يوم إلى جميع الإمارات',
     'help' => 'تحتاج مساعدة؟', 'store_benefits' => 'مزايا المتجر', 'fast_delivery' => 'توصيل سريع', 'fast_delivery_text' => 'تحضير الطلبات بعناية',
     'secure_order' => 'طلب آمن', 'secure_order_text' => 'معلوماتك تبقى محمية', 'quality_products' => 'جودة مختارة',
     'quality_products_text' => 'منتجات مختارة بعناية', 'customer_support' => 'خدمة العملاء', 'customer_support_text' => 'نحن هنا لمساعدتك',
