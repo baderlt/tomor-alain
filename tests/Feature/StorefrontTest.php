@@ -93,15 +93,13 @@ class StorefrontTest extends TestCase
         $this->get('/robots.txt')->assertOk()->assertSee('Sitemap:')->assertSee('Disallow: /admin');
     }
 
-    public function test_snap_pixel_tracks_page_views_on_storefront_pages(): void
+    public function test_storefront_does_not_load_snap_pixel(): void
     {
         foreach ([route('home'), route('products.index'), route('cart.index'), route('contact.create')] as $url) {
             $this->get($url)
                 ->assertOk()
-                ->assertSee("r.src=n", false)
-                ->assertSee("'https://sc-static.net/scevent.min.js'", false)
-                ->assertSee("snaptr('init', 'bf9b9ab1-6782-4764-844f-1202ec0847ec', {});", false)
-                ->assertSee("snaptr('track', 'PAGE_VIEW');", false);
+                ->assertDontSee('sc-static.net/scevent.min.js', false)
+                ->assertDontSee('snaptr(', false);
         }
     }
 
