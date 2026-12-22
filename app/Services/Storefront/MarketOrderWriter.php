@@ -52,16 +52,18 @@ final class MarketOrderWriter
         $found = ($locked ? $q->lockForUpdate() : $q)->first(['id','market_order_snapshot']);
         if (! $found) { return null; }
         try { $proof=$found->market_order_snapshot; } catch (DecryptException) { throw new DomainException('Market order unavailable or changed.'); }
-        $this->require(is_array($proof) && ($proof['phase'] ?? null) === 8 && ($proof['scope'] ?? null) === 'staging_cod'
+        $this->require(is_array($proof) && ((($proof['phase'] ?? null) === 8 && ($proof['scope'] ?? null) === 'staging_cod')
+                || (MarketPayments::enabled() && ($proof['phase'] ?? null) === 9 && ($proof['scope'] ?? null) === 'staging_payment'))
             && is_string($proof['owner'] ?? null) && hash_equals($proof['owner'],$ownerHash)
             && is_string($proof['intent'] ?? null) && hash_equals($proof['intent'],$intentHash));
         // Do not read or expose any historical order fields before the stage/owner/intent check.
         return Order::with('items')->findOrFail($found->getKey());
     }
 
-    public function place(array $raw,string $code,array $details,string $reviewedQuoteHash,string $key,string $ownerHash,string $intentHash): Order
+    public function place(array $raw,string $code,array $details,string $reviewedQuoteHash,string $key,string $ownerHash,string $intentHash,string $method='cod',?string $expectedAccount=null): Order
     {
-        $this->require(self::enabled() && isset(Country::PAYMENT_REGIONS[$code]) && Str::isUuid($key));
+        $online=$method==='myfatoorah' && MarketPayments::enabled();
+        $this->require(($method==='cod' || $online) && self::enabled() && isset(Country::PAYMENT_REGIONS[$code]) && Str::isUuid($key));
         foreach ([$reviewedQuoteHash,$ownerHash,$intentHash] as $hash) { $this->require((bool)preg_match('/^[a-f0-9]{64}$/D',$hash)); }
         if ($existing=$this->existing($key,$ownerHash,$intentHash)) { return $existing; }
         $this->require($raw !== []);
@@ -81,11 +83,13 @@ final class MarketOrderWriter
         // Normalize on the server even for internal callers: no arbitrary links or PII outside the allowlist.
         $delivery=app(DeliveryDetails::class)->normalize($details,$code);
         try {
-            return DB::transaction(function () use ($pids,$vids,$code,$raw,$delivery,$reviewedQuoteHash,$key,$ownerHash,$intentHash) {
+            return DB::transaction(function () use ($pids,$vids,$code,$raw,$delivery,$reviewedQuoteHash,$key,$ownerHash,$intentHash,$method,$online,$expectedAccount) {
                 // Locking reads first: no older consistent-read snapshot before acquiring product/variant locks.
                 $country=Country::whereKey($code)->sharedLock()->first(['code','currency','is_active','shipping_fee','free_shipping_threshold',
                     'free_shipping_cities','exchange_rate','checkout_settings']);
-                $this->require($country && $country->is_active && $this->cod($country,true));
+                $this->require($country && $country->is_active);
+                $profile=$online ? MarketPaymentProfiles::profile($country) : null;
+                $this->require($online ? is_string($expectedAccount) && hash_equals($profile['account_fingerprint'],$expectedAccount) : $this->cod($country,true));
                 $settings=Setting::whereIn('key',['currency','currency_code','shipping_fee','free_shipping_threshold','free_shipping_cities'])
                     ->orderBy('key')->sharedLock()->pluck('value','key')->all();
                 $this->require(Setting::currencyCodeFrom($settings)==='AED');
@@ -98,17 +102,21 @@ final class MarketOrderWriter
                     }
                 }
                 $quote=$this->quotes->quote($raw,$country,$delivery['city'],$code,$settings);
-                $amounts=$this->money->calculate($quote,$code,$country->currency,'cod');
+                $amounts=$this->money->calculate($quote,$code,$country->currency,$method);
                 $this->require(hash_equals($reviewedQuoteHash,$this->money->fingerprint($amounts)));
 
                 $money=Arr::except($amounts,['lines']);
                 $gateway=['method'=>'cod','environment'=>'staging','status'=>'pending','region'=>Country::PAYMENT_REGIONS[$code]];
-                $snapshot=['version'=>1,'phase'=>8,'scope'=>'staging_cod','owner'=>$ownerHash,'intent'=>$intentHash,
+                if ($online) {
+                    $gateway=['method'=>'myfatoorah','provider'=>'myfatoorah','environment'=>'test','status'=>'pending',
+                        'region'=>$profile['region'],'account_fingerprint'=>$profile['account_fingerprint']];
+                }
+                $snapshot=['version'=>1,'phase'=>$online?9:8,'scope'=>$online?'staging_payment':'staging_cod','owner'=>$ownerHash,'intent'=>$intentHash,
                     'delivery_country'=>$code, 'currency'=>$country->currency, 'delivery'=>$delivery,'gateway'=>$gateway,'amounts'=>$money];
                 $order=Order::create(['number'=>'STG-'.now()->format('Ymd').'-'.Str::upper(Str::random(12)),
                     'locale'=>app()->getLocale(),'phone'=>$delivery['phone'],'city'=>$delivery['city'],'address'=>$delivery['address'],
                     'postal_code'=>$delivery['postal_code']??null,'customer_name'=>'Staging customer',
-                    'delivery_country_code'=>$code,'currency'=>$country->currency,'status'=>'pending','payment_method'=>'cod',
+                    'delivery_country_code'=>$code,'currency'=>$country->currency,'status'=>'pending','payment_method'=>$method,
                     'payment_status'=>'pending','subtotal'=>$money['subtotal'],'discount_total'=>$money['discount_total'],
                     'shipping_total'=>$money['shipping_total'],'payment_fee_percentage'=>'0.00','payment_fee_amount'=>$money['payment_fee_amount'],
                     'total'=>$money['total'],'idempotency_key'=>$key,'public_token'=>bin2hex(random_bytes(32)), 'market_order_snapshot'=>$snapshot]);
@@ -129,6 +137,8 @@ final class MarketOrderWriter
                         && (! $variant || (int)$inventory->product_id === (int)$product->id));
                     $this->require($inventory->decrement('stock',$line['quantity'])===1);
                 }
+                // In this phase the transport is exclusively an in-process simulator: no network or external effect in SQL.
+                if ($online) {app(MarketPayments::class)->start($order);}
                 return $order->load('items');
             },3);
         } catch (UniqueConstraintViolationException $e) {

@@ -70,6 +70,10 @@ final class MarketDeliveryController
             $result['normalized_phone'] = $data['delivery']['phone'];
         }
         if ($data['marketOrderPreview'] ?? false) {
+            if ($data['marketPaymentPreview'] ?? false) {
+                $result['marketPaymentPreview']=true;
+                $result['deliveryPaymentChoices']=$data['deliveryPaymentChoices'] ?? [];
+            }
             $result['deliveryCanStageOrder'] = $data['deliveryCanStageOrder'] ?? false;
             if ($result['deliveryCanStageOrder']) {
                 $result['deliveryStageKey']=$data['deliveryStageKey'];

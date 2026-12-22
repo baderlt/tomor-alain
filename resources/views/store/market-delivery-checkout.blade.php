@@ -106,7 +106,9 @@
         </li>@endforeach</ul>
         @unless($quote['lines_available'] ?? false)<p class="market-cart-warning">{{ __('store-cart-market.partial') }}</p>@endunless
         @endif
-        @if(($marketOrderPreview ?? false) && $ready && !empty($deliveryStageAmounts))
+        @if(($marketPaymentPreview ?? false) && $ready)
+            {{-- Method cards below include the final fees and totals for each reviewed choice. --}}
+        @elseif(($marketOrderPreview ?? false) && $ready && !empty($deliveryStageAmounts))
             @include('partials.market-order-amounts',['amounts'=>$deliveryStageAmounts])
         @else
             @include('partials.market-cart-totals',['quote'=>$quote])
@@ -114,7 +116,9 @@
         @if($ready && $mapLink)
             <div data-external-map><a class="continue-link" href="{{ $mapLink }}" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">{{ __('store-delivery.external') }}</a><small>{{ __('store-delivery.privacy') }}</small></div>
         @endif
-        @if($marketOrderPreview ?? false)
+        @if(($marketPaymentPreview ?? false) && $ready)
+            @include('partials.market-payment-choices')
+        @elseif($marketOrderPreview ?? false)
             @if($ready && ($deliveryCanStageOrder ?? false) && !empty($deliveryStageKey) && !empty($deliveryStageToken))
             <section class="stage-order-confirm" data-stage-order-panel aria-labelledby="stage-order-title">
                 <h3 id="stage-order-title">{{ __('store-order-preview.review_title') }}</h3>

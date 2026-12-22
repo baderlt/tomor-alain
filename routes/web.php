@@ -49,6 +49,13 @@ Route::post('/cart/{product}', [CartController::class, 'store'])->middleware([Pr
 Route::patch('/cart/{key}', [CartController::class, 'update'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.update');
 Route::delete('/cart/{key}', [CartController::class, 'destroy'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.destroy');
 
+// No public provider ingress. Every simulator write, including the signed webhook exercise, uses normal web CSRF.
+Route::prefix('/checkout/market/payment/{attempt}')->whereUuid('attempt')->name('checkout.market.payment.')->group(function () {
+    Route::get('', \App\Http\Controllers\MarketPaymentController::class)->name('show');
+    foreach (['simulate','retry','callback','webhook'] as $action) {
+        Route::post('/'.$action, \App\Http\Controllers\MarketPaymentController::class)->name($action);
+    }
+});
 Route::post('/checkout/market/order', \App\Http\Controllers\MarketOrderController::class)->middleware(PrepareStoreMarketPreview::class)->name('checkout.market.order');
 Route::post('/checkout/delivery/country', [MarketDeliveryController::class, 'country'])->middleware([PrepareStoreMarketPreview::class, GuardDeliveryPreview::class])->name('checkout.delivery.country');
 Route::post('/checkout/delivery/review', [MarketDeliveryController::class, 'review'])->middleware([PrepareStoreMarketPreview::class, GuardDeliveryPreview::class])->name('checkout.delivery.review');

@@ -1,0 +1,28 @@
+# Phase 9: multi-currency payments in private staging
+
+**Do not point this preview at production, a live merchant account or a real notification queue.** It records staged orders, holds real inventory rows in the test database, and simulates payments. It cannot charge a card, issue a refund, confirm bank settlement or test merchant connectivity.
+
+## What is available
+
+* The Phase 8 cash-on-delivery path still works when enabled for that market. Phase 9 adds a MyFatoorah simulation with separate reviewed choices for AED (AE/ARE), QAR (QA/QAT) and OMR (OM/OMN). Each choice shows the exact local total and current customer surcharge (zero for these two methods). Zero-value orders are not sent for electronic payment.
+* A reviewed method and merchant account cannot be substituted when submitting the same cart. An order, stock deduction and first payment attempt are created once in an SQL transaction. Retrying a failed or cancelled transaction creates another attempt for the original immutable order. It does not place a second order or take more stock.
+* A return URL, a browser-supplied status or display currency cannot mark an order paid. Verification uses the merchant account bound to the attempt, the original order reference, the invoice and payment IDs, and exact amounts in **both base and pay currencies**. Wrong currency or a difference as small as 0.001 OMR is a conflict. A signed webhook only asks for a fresh status check; it never supplies proof of the payment amount.
+* Duplicate results are harmless. Conflicting incoming funds on an older attempt, or funds discovered after another attempt was settled, require manual reconciliation. Never auto-fulfil again, issue a blind refund or release stock from a failed browser return. Changing the shopper's current country does not change a previous order, and disabling a country stops new attempts without reassigning old ones. Keep the previous merchant identity available to resolve its outstanding attempts.
+* Tabby and Tamara are not offered in this staging path. Existing UAE legacy integrations are unchanged for genuine legacy orders. Do not infer Qatar or Oman support from an enabled country, a test checkout or a listed currency.
+
+## Private test setup
+
+1. Protect the staging host with access control. Use a separate application key, database with synthetic inventory, sessions/cache and isolated or disabled notification/tracking infrastructure. Apply migrations there only. The additive payment-attempt table has an order foreign key, scoped unique constraints and guarded rollback; there is no historical backfill.
+2. Enable the previous country/catalog/cart/checkout/order flags plus `STORE_MARKET_PAYMENT_PREVIEW=true`. Defaults are off. With `APP_ENV=production`, the staging payment routes do not operate, regardless of flag values. Set `APP_DEBUG=false` on shared environments and avoid recording request bodies, secrets or review tokens.
+3. In the synthetic country's own settings select test mode, enable MyFatoorah, supply **different throwaway** API/webhook strings beginning with `stage-fixture-`, and configure the local shipping fee and prices. Never reuse an actual merchant credential here. If the local account is missing or unsuitable, the online choice is hidden; the application does not borrow a key from another country.
+4. Use the checkout review and local simulated gateway to try success, failure, cancellation and retry. Every simulation page stays on the same origin. It asks for no card or OTP. No provider HTTP request, provider registration, actual notification or real money transfer is part of this procedure.
+
+## What remains before any sales rollout
+
+The runtime uses only the in-process simulator. The dormant `MarketMyFatoorahV3Wire` constructs and validates the documented v3 requests/responses and fixed official hosts; its contract tests use HTTP fakes. It is **not** a network client. The private signed-webhook and callback exercises use session ownership and ordinary web CSRF, not publicly exposed merchant endpoints. Never redirect the Phase 8 in-transaction fixture call to a network sender: an actual integration needs an after-commit/outbox boundary, durable idempotent initiation and reconciliation for indeterminate network responses.
+
+Before a separate live integration, obtain merchant confirmation and country-specific keys for ARE/AED, QAT/QAR and OMN/OMR, verify actual settlement and foreign-currency handling, provision the merchant's protected webhook secret, configure the approved public HTTPS callback/webhook lifecycle independently of browser session, organize signing-key rotation/in-flight attempts and dispute/manual-reconciliation operations, and validate real sandbox acceptance with explicit approval. Confirm any actual hosted checkout domains against the merchant/provider before use. No merchant support for BNPL outside the existing UAE setup has been verified. Keep each market closed to real electronic purchases until its own activation and provider acceptance checks pass.
+
+References: [merchant country keys and endpoints](https://docs.myfatoorah.com/docs/api-key), [v3 creation](https://docs.myfatoorah.com/reference/create-payment), [payment details and actual currency](https://docs.myfatoorah.com/docs/get-payment-details), [webhook signature](https://docs.myfatoorah.com/docs/webhook-signature).
+
+To disable the preview, switch off the payment flag and refresh cached configuration. Do not delete staged ledger rows, order snapshots or inventory history as a rollback shortcut. The migration refuses to drop a nonempty payment ledger. No live providers must ever be attached to this simulation.

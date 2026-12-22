@@ -29,7 +29,7 @@ final class MarketCheckout
         $draft += ['delivery_country'=>$m['code'], 'contact_country'=>$m['code'], 'phone'=>'',
             'city'=>$confirmed ? ($q['city'] ?? '') : '', 'area'=>'', 'address'=>'', 'postal_code'=>'',
             'latitude'=>null, 'longitude'=>null, 'location_country'=>null, 'location_confirmed'=>false];
-        return ['marketCheckoutPreview'=>true,'marketOrderPreview'=>MarketOrderWriter::enabled(), 'delivery'=>$draft, 'deliveryMarkets'=>$markets, 'contactMarkets'=>$meta,
+        return ['marketCheckoutPreview'=>true,'marketOrderPreview'=>MarketOrderWriter::enabled(),'marketPaymentPreview'=>MarketPayments::enabled(),'deliveryPaymentChoices'=>[], 'delivery'=>$draft, 'deliveryMarkets'=>$markets, 'contactMarkets'=>$meta,
             'deliveryConfirmed'=>$confirmed, 'deliveryReviewed'=>$reviewed, 'deliveryMapsUrl'=>$draft['maps_url'] ?? null,
             'deliveryCanTestCod'=>false, 'deliveryOrderKey'=>null, 'deliveryOrderAddress'=>null] + MarketPreview::viewData($r);
     }

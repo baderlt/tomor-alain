@@ -20,7 +20,7 @@ class PaymentStatusService
         $notifyPaymentFailed = false;
 
         $order = DB::transaction(function () use ($order, $status, &$notify, &$notifyPaymentFailed) {
-            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $locked = LegacyPaymentBoundary::orders()->lockForUpdate()->findOrFail($order->id);
             $this->assertStatusBelongsToOrder($locked, $status);
 
             if ($locked->payment_status === 'paid') {
@@ -74,7 +74,7 @@ class PaymentStatusService
         $notify = false;
         $failed = false;
         $order = DB::transaction(function () use ($order, $provider, $status, &$notify, &$failed) {
-            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $locked = LegacyPaymentBoundary::orders()->lockForUpdate()->findOrFail($order->id);
             $this->assertBnplStatusBelongsToOrder($locked, $provider, $status);
 
             $providerStatus = strtolower((string) ($status['status'] ?? ''));

@@ -66,7 +66,7 @@ class MyFatoorahController extends Controller
 
         $invoiceId = (string) data_get($payload, 'Data.Invoice.Id', '');
         $paymentId = (string) data_get($payload, 'Data.Transaction.PaymentId', '');
-        $order = Order::query()
+        $order = \App\Services\Payments\LegacyPaymentBoundary::orders()
             ->where('payment_method', 'myfatoorah')
             ->where('payment_provider_reference', $invoiceId)
             ->first();
@@ -149,7 +149,7 @@ class MyFatoorahController extends Controller
 
     private function order(string $token): Order
     {
-        return Order::query()
+        return \App\Services\Payments\LegacyPaymentBoundary::orders()
             ->where('public_token', $token)
             ->where('payment_method', 'myfatoorah')
             ->firstOrFail();

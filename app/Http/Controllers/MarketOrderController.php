@@ -28,6 +28,7 @@ final class MarketOrderController
                 : response()->view('store.market-order-conflict',[],503,$headers);
         }
         $status=$receipt['replayed'] ? 200 : 201;
+        if (isset($receipt['payment'])) {return MarketPaymentController::render($request,$receipt['payment'],$status);}
         return $request->expectsJson() ? response()->json(['receipt'=>$receipt],$status,$headers)
             : response()->view('store.market-order-receipt',compact('receipt'),$status,$headers);
     }

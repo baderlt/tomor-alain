@@ -34,6 +34,9 @@ class OrderController extends Controller
 
     public function update(OrderStatusRequest $request, Order $order, BnplOrderActions $bnpl): RedirectResponse
     {
+        if ($order->payment_method !== 'cod' && \App\Services\Payments\LegacyPaymentBoundary::marked($order)) {
+            abort(409, __('store.payment_unavailable')); // Only verified simulator state may settle an online preview.
+        }
         $data = $request->validated();
         if (in_array($order->payment_method, ['tabby', 'tamara'], true)) {
             try {

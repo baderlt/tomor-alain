@@ -21,7 +21,7 @@ final class MarketOrderAmounts
         $this->require($expected !== null && $currency === $expected
             && ($quote['code'] ?? null) === $country && ($quote['currency'] ?? null) === $currency
             && ($quote['available'] ?? false) === true && ($quote['lines_available'] ?? false) === true
-            && $paymentMethod === 'cod');
+            && ($paymentMethod === 'cod' || ($paymentMethod === 'myfatoorah' && MarketPayments::enabled())));
 
         $lines = [];
         $count = 0;
@@ -95,7 +95,7 @@ final class MarketOrderAmounts
         if ($remaining !== null) {
             $this->require($remaining->isEqualTo($fee->isZero() ? BigInteger::zero() : $threshold->minus($subtotal)));
         }
-        $paymentFee = BigInteger::zero(); // COD only in this phase. Do not infer or round unimplemented provider fees.
+        $paymentFee = BigInteger::zero(); // Existing COD/MyFatoorah policy has no customer surcharge; never invent bank/BNPL fees.
         $total = $subtotal->plus($fee)->plus($paymentFee);
         $this->require($total->isEqualTo($this->minor($quote['total'] ?? null, $scale)));
 

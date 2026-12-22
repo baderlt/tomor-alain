@@ -92,7 +92,7 @@ class BnplController extends Controller
         if (! is_string($reference) || $reference === '') {
             return response()->json(['message' => 'Invalid payload.'], 400);
         }
-        $order = Order::where('payment_method', $provider)->where('payment_provider_reference', $reference)->first();
+        $order = \App\Services\Payments\LegacyPaymentBoundary::orders()->where('payment_method', $provider)->where('payment_provider_reference', $reference)->first();
         if (! $order) {
             return response()->json(['message' => 'Order not found.'], 404);
         }
@@ -209,6 +209,6 @@ class BnplController extends Controller
 
     private function order(string $provider, string $token): Order
     {
-        return Order::where('public_token', $token)->where('payment_method', $provider)->firstOrFail();
+        return \App\Services\Payments\LegacyPaymentBoundary::orders()->where('public_token', $token)->where('payment_method', $provider)->firstOrFail();
     }
 }

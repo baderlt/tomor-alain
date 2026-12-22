@@ -30,7 +30,7 @@ class SendAdminOrderNotification implements ShouldQueue
 
     public function handle(AdminOrderNotifier $notifier): void
     {
-        if ($order = Order::with('items')->find($this->orderId)) {
+        if ($order = \App\Services\Payments\LegacyPaymentBoundary::orders()->with('items')->find($this->orderId)) {
             $notifier->notify($order);
         }
     }

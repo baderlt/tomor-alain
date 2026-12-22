@@ -31,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(StartSession::class, static fn ($app) => new StartMarketSession(
             $app->make(SessionManager::class), static fn () => $app->make(CacheFactory::class)
         ));
+        $this->app->bind(\App\Services\Payments\MarketMyFatoorahTransport::class, \App\Services\Storefront\MarketPaymentSimulator::class);
         $this->app->scoped(CartService::class);
         $this->app->scoped(MetaTracking::class);
     }
@@ -52,7 +53,7 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer(['layouts.store', 'store.*', 'partials.cart-drawer-content'], function ($view) {
             $request = request();
-            if (in_array($view->name(), ['store.market-order-receipt','store.market-order-conflict'], true)) { return; }
+            if (in_array($view->name(), ['store.market-order-receipt','store.market-order-conflict','store.market-payment-gateway','store.market-payment-result','store.market-payment-conflict'], true)) { return; }
 
             $market = MarketPreview::viewData($request);
             $view->with($market);

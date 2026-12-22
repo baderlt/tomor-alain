@@ -1,7 +1,8 @@
-param([string]$MySqlBase='C:\wamp64\bin\mysql\mysql8.3.0')
+param([string]$MySqlBase='C:\wamp64\bin\mysql\mysql8.3.0',[ValidateSet('Order','Payment')][string]$Suite='Order')
+$phase=if($Suite -eq 'Payment'){9}else{8}
 $ErrorActionPreference='Stop'
 $base=(Resolve-Path -LiteralPath $MySqlBase).Path; $exe=Join-Path $base 'bin\mysqld.exe'
-$root=(Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path; $name='tomor-phase8-mysql-'+[guid]::NewGuid().ToString('N'); $tmp=(New-Item -ItemType Directory -Path (Join-Path $root $name)).FullName; $data=(New-Item -ItemType Directory -Path (Join-Path $tmp 'data')).FullName; $ini=Join-Path $tmp 'setup.sql';$err=Join-Path $tmp 'process.log';$init=$null;$svc=$null; $shutdown=$false
+$root=(Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path; $name=('tomor-phase'+$phase+'-mysql-')+[guid]::NewGuid().ToString('N'); $tmp=(New-Item -ItemType Directory -Path (Join-Path $root $name)).FullName; $data=(New-Item -ItemType Directory -Path (Join-Path $tmp 'data')).FullName; $ini=Join-Path $tmp 'setup.sql';$err=Join-Path $tmp 'process.log';$init=$null;$svc=$null; $shutdown=$false
 try {
  $sock=[Net.Sockets.TcpListener]::new([net.ipaddress]::Loopback,0);$sock.Start();$port=$sock.LocalEndpoint.Port;$sock.Stop(); if($port -lt 1025 -or $port -in @(3306,33060)){throw 'unsafe port'}
  $pw=[guid]::NewGuid().ToString('N');$rpw=[guid]::NewGuid().ToString('N')
@@ -13,13 +14,13 @@ try {
  for($i=0;$i -lt 70;$i++){if($svc.HasExited){throw 'Owned instance exited'};if((Test-Path -LiteralPath $err) -and (Select-String -LiteralPath $err -Pattern 'ready for connections' -Quiet)){break};Start-Sleep -Milliseconds 300}
  if($svc.HasExited -or -not (Select-String -LiteralPath $err -Pattern 'ready for connections' -Quiet)){throw 'Owned MySQL not ready; not connecting.'}
  $env:SMOKE_DIR=$tmp;$env:EXPECTED_DATA=$data;$env:APP_ENV='testing';$env:APP_KEY='base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=';$env:DB_CONNECTION='mysql';$env:DB_HOST='127.0.0.1';$env:DB_PORT="$port";$env:DB_DATABASE='isolated_cart';$env:DB_USERNAME='cartsmoke';$env:DB_PASSWORD=$pw;$env:DB_URL='';$env:DB_SOCKET='';$env:CACHE_STORE='array';$env:SESSION_DRIVER='array';$env:QUEUE_CONNECTION='sync';$env:MAIL_MAILER='array';$env:XDEBUG_MODE='off'
- $repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path; $script=Join-Path $PSScriptRoot 'MarketOrderConcurrency.php'
+ $repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path; $script=Join-Path $PSScriptRoot ('Market'+$Suite+'Concurrency.php')
  & php -d post_max_size=64M $script
  if($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $tmp 'verified.ok'))){throw 'Temporary MySQL order smoke failed or did not reach its final assertion.'}
  $svc.WaitForExit(10000) | Out-Null
 } finally {
  $resolved=(Resolve-Path -LiteralPath $tmp).Path
- if($resolved -cne (Join-Path $root $name) -or $name -notmatch '^tomor-phase8-mysql-[0-9a-f]{32}$'){throw 'Invalid disposable cleanup target.'}
+ if($resolved -cne (Join-Path $root $name) -or $name -notmatch ('^tomor-phase'+$phase+'-mysql-[0-9a-f]{32}$')){throw 'Invalid disposable cleanup target.'}
  if($svc -and -not $svc.HasExited){$svc.Kill();$svc.WaitForExit(4200) | Out-Null}
  if($init -and -not $init.HasExited){$init.Kill();$init.WaitForExit(4200) | Out-Null}
  $owned=@(Get-CimInstance Win32_Process -Filter "name='mysqld.exe'" | Where-Object { $_.ExecutablePath -eq $exe -and $_.CommandLine -and $_.CommandLine.Contains($data) -and $_.CommandLine.Contains('--no-defaults') })

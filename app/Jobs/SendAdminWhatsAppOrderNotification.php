@@ -58,7 +58,7 @@ class SendAdminWhatsAppOrderNotification implements ShouldBeUnique, ShouldQueue
         }
 
         Cache::lock('order-notification:'.$this->uniqueId(), 30)->block(5, function () use ($twilio): void {
-            $order = Order::query()->with('items')->find($this->orderId);
+            $order = \App\Services\Payments\LegacyPaymentBoundary::orders()->with('items')->find($this->orderId);
             if (! $order) {
                 return;
             }
