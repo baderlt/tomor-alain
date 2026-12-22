@@ -30,7 +30,7 @@ class SendAdminOrderNotification implements ShouldQueue
 
     public function handle(AdminOrderNotifier $notifier): void
     {
-        if ($order = \App\Services\Payments\LegacyPaymentBoundary::orders()->with('items')->find($this->orderId)) {
+        if ($order = \App\Services\Notifications\LegacyNotificationBoundary::orders()->with('items')->find($this->orderId)) {
             $notifier->notify($order);
         }
     }
@@ -39,7 +39,7 @@ class SendAdminOrderNotification implements ShouldQueue
     {
         Log::error('Admin order notification job exhausted its retries.', [
             'order_id' => $this->orderId,
-            'message' => $exception->getMessage(),
+            'code' => 'delivery_failed',
         ]);
     }
 }

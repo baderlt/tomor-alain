@@ -63,18 +63,21 @@ final class MarketPaymentLifecycle
                     || $order->status !== 'pending' || $order->paid_at !== null) {
                     // Upstream funds on a superseded/cancelled/ambiguous order are evidence, NOT another sale or refund.
                     $row->forceFill(['status' => 'needs_review', 'reconciliation_required' => true, 'paid_at' => now()])->save();
+                    if (MarketNotifications::enabled()) {MarketNotifications::record($order,'payment_needs_review');}
                     return $this->result($row, true);
                 }
                 $at = now();
                 $row->forceFill(['status' => 'paid', 'paid_at' => $at])->save();
                 $order->forceFill(['payment_status' => 'paid', 'status' => 'confirmed',
                     'paid_at' => $at, 'confirmed_at' => $order->confirmed_at ?? $at])->save();
+                if (MarketNotifications::enabled()) {MarketNotifications::record($order,'order_confirmed');}
                 return $this->result($row, true);
             }
             // An unsuccessful individual transaction does not mean the invoice/order can never be paid.
             // Out-of-order pending messages must not reopen filled, failed or superseded attempts.
             if ($row->status === 'pending' && in_array($status, ['failed', 'canceled'], true)) {
                 $row->forceFill(['status' => $status === 'canceled' ? 'cancelled' : 'failed'])->save();
+                if (MarketNotifications::enabled()) {MarketNotifications::record($order,$status==='canceled'?'payment_cancelled':'payment_failed');}
                 return $this->result($row, true);
             }
             return $this->result($row, false);

@@ -46,8 +46,10 @@
         @unless($uae)<p>{{ __('admin.country_activation_help') }}</p>@endunless
         <div class="form-grid">
             <label>{{ __('admin.twilio_admin_whatsapp_to') }}
-                <input type="tel" dir="ltr" name="twilio_to" value="{{ $settings['twilio_to'] ?? '' }}" placeholder="{{ $country->phone_prefix }}" autocomplete="off">
-                <small>{{ __('admin.country_phone_help', ['prefix' => $country->phone_prefix]) }}</small>
+                <input type="tel" dir="ltr" name="twilio_to" value="{{ $settings['twilio_to'] ?? '' }}" placeholder="{{ $country->phone_prefix }}" autocomplete="off" aria-describedby="market-recipient-format market-recipient-scope" @if($errors->has('twilio_to')) aria-invalid="true" @endif>
+                <small id="market-recipient-format">{{ __('admin.country_phone_help', ['prefix' => $country->phone_prefix]) }}</small>
+                <small id="market-recipient-scope">{{ __('market-notification-preview.recipient_help', ['country' => $name]) }}</small>
+                @error('twilio_to')<small class="field-error">{{ $message }}</small>@enderror
             </label>
             @unless($uae)
                 <label>{{ __('admin.country_rate', ['currency' => $country->currency]) }}

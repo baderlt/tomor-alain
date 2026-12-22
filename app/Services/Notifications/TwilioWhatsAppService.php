@@ -42,6 +42,7 @@ class TwilioWhatsAppService
 
     public function sendOrderConfirmation(Order $order, bool $pendingMyFatoorahReview = false): string
     {
+        $this->requireEligibleOrder($order);
         $channel = NotificationChannel::configuration(NotificationChannel::TWILIO_WHATSAPP);
         $settings = $channel?->settings ?? [];
 
@@ -68,6 +69,7 @@ class TwilioWhatsAppService
 
     public function sendPaymentFailure(Order $order): string
     {
+        $this->requireEligibleOrder($order);
         $channel = NotificationChannel::configuration(NotificationChannel::TWILIO_WHATSAPP);
         $settings = $channel?->settings ?? [];
 
@@ -85,6 +87,13 @@ class TwilioWhatsAppService
         ];
 
         return $this->send($order, $accountSid, (string) $settings['auth_token'], $payload);
+    }
+
+    private function requireEligibleOrder(Order $order): void
+    {
+        if (!LegacyNotificationBoundary::allows($order)) {
+            throw new NotificationException('Order is not eligible for this notification channel.', 'ineligible_order');
+        }
     }
 
     private function send(Order $order, string $accountSid, string $authToken, array $payload): string
@@ -118,17 +127,20 @@ class TwilioWhatsAppService
         }
 
         $messageSid = $response->json('sid');
+        $rawCode = $response->json('code');
+        $errorCode = (is_int($rawCode) || is_string($rawCode)) && preg_match('/^[0-9]{1,8}$/D', (string)$rawCode)
+            ? (string)$rawCode : 'api_error';
         if (! $response->successful() || ! is_string($messageSid) || $messageSid === '') {
             Log::warning('Twilio WhatsApp API request failed.', [
                 'order_id' => $order->id,
                 'status' => $response->status(),
-                'code' => (string) ($response->json('code') ?? 'api_error'),
-                'message' => Str::limit((string) ($response->json('message') ?? 'Twilio rejected the request.'), 250),
+                'code' => $errorCode,
+                // Raw provider error messages can contain phone numbers or request details.
             ]);
 
             throw new NotificationException(
                 'Twilio rejected the WhatsApp notification.',
-                (string) ($response->json('code') ?? 'api_error'),
+                $errorCode,
             );
         }
 

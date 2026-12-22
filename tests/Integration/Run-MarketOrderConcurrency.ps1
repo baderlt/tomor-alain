@@ -1,5 +1,5 @@
-param([string]$MySqlBase='C:\wamp64\bin\mysql\mysql8.3.0',[ValidateSet('Order','Payment')][string]$Suite='Order')
-$phase=if($Suite -eq 'Payment'){9}else{8}
+param([string]$MySqlBase='C:\wamp64\bin\mysql\mysql8.3.0',[ValidateSet('Order','Payment','Notice')][string]$Suite='Order')
+$phase=if($Suite -eq 'Notice'){10}elseif($Suite -eq 'Payment'){9}else{8}
 $ErrorActionPreference='Stop'
 $base=(Resolve-Path -LiteralPath $MySqlBase).Path; $exe=Join-Path $base 'bin\mysqld.exe'
 $root=(Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path; $name=('tomor-phase'+$phase+'-mysql-')+[guid]::NewGuid().ToString('N'); $tmp=(New-Item -ItemType Directory -Path (Join-Path $root $name)).FullName; $data=(New-Item -ItemType Directory -Path (Join-Path $tmp 'data')).FullName; $ini=Join-Path $tmp 'setup.sql';$err=Join-Path $tmp 'process.log';$init=$null;$svc=$null; $shutdown=$false
@@ -16,7 +16,7 @@ try {
  $env:SMOKE_DIR=$tmp;$env:EXPECTED_DATA=$data;$env:APP_ENV='testing';$env:APP_KEY='base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=';$env:DB_CONNECTION='mysql';$env:DB_HOST='127.0.0.1';$env:DB_PORT="$port";$env:DB_DATABASE='isolated_cart';$env:DB_USERNAME='cartsmoke';$env:DB_PASSWORD=$pw;$env:DB_URL='';$env:DB_SOCKET='';$env:CACHE_STORE='array';$env:SESSION_DRIVER='array';$env:QUEUE_CONNECTION='sync';$env:MAIL_MAILER='array';$env:XDEBUG_MODE='off'
  $repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path; $script=Join-Path $PSScriptRoot ('Market'+$Suite+'Concurrency.php')
  & php -d post_max_size=64M $script
- if($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $tmp 'verified.ok'))){throw 'Temporary MySQL order smoke failed or did not reach its final assertion.'}
+ if($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $tmp 'verified.ok'))){throw 'Temporary MySQL consistency smoke failed or did not reach its final assertion.'}
  $svc.WaitForExit(10000) | Out-Null
 } finally {
  $resolved=(Resolve-Path -LiteralPath $tmp).Path

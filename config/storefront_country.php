@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'notification_preview' => env('STORE_MARKET_NOTIFICATION_PREVIEW', false),
     'payment_preview' => env('STORE_MARKET_PAYMENT_PREVIEW', false),
     'order_preview' => env('STORE_MARKET_ORDER_PREVIEW', false),
     'checkout_preview' => env('STORE_MARKET_CHECKOUT_PREVIEW', false),

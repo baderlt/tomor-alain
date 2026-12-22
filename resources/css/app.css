@@ -85,3 +85,16 @@
 .country-methods{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
 .country-editor .payment-toggle input:focus-visible+span{outline:2px solid #334155;outline-offset:3px}
 @media(max-width:720px){.country-options{grid-template-columns:1fr;gap:7px}.country-options a{padding:10px 12px}.country-label{gap:2px}.country-editor .payment-configuration-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Standalone private notification preview: no live header, customer data or actions. */
+.market-notice-page{margin:0;background:#f5f6f8;color:#172332;font-family:system-ui,sans-serif}
+.market-notice-wrap{box-sizing:border-box;max-width:52rem;margin:auto;padding:clamp(1rem,4vw,3rem);display:grid;gap:1rem;overflow-wrap:anywhere}
+.market-notice-wrap>.btn{justify-self:start}
+.market-notice-heading h1{margin:.35rem 0;font-size:clamp(1.6rem,4vw,2.5rem);line-height:1.12}
+.market-notice-heading p,.market-notice-template,.market-notice-event p{margin:.7rem 0 0;color:#475569;line-height:1.55}
+.market-notice-wrap .admin-card{min-width:0;padding:clamp(1rem,3vw,1.6rem);margin:0}
+.market-notice-wrap .admin-card h2,.market-notice-event h3{margin:0 0 .65rem}
+.market-notice-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem 1rem;margin:0}
+.market-notice-facts dt{font-size:.85rem;color:#536375}.market-notice-facts dd{margin:.13rem 0 0;font-weight:600}
+.market-notice-event{border-block-start:1px solid #dde4eb;padding:1rem 0}.market-notice-template{border-inline-start:3px solid #bc870c;padding-inline-start:.8rem}
+@media(max-width:420px){.market-notice-facts{grid-template-columns:minmax(0,1fr)}}

@@ -7,6 +7,9 @@
     <div class="order-command-bar">
         <a class="btn btn-secondary" href="{{ route('admin.orders.index') }}">← {{ __('admin.back_to_orders') }}</a>
         <div>
+            @if($canPreviewMarketNotifications ?? false)
+                <a class="btn btn-secondary" data-market-notice-link href="{{ route('admin.market-notifications.show', $order, false) }}">{{ __('market-notification-preview.title') }}</a>
+            @endif
             <a class="btn btn-secondary" href="tel:{{ $order->phone }}"><x-admin-icon name="phone" size="18"/> {{ __('admin.call_customer') }}</a>
             <a class="btn" href="{{ route('admin.orders.print', $order) }}" target="_blank" rel="noopener"><x-admin-icon name="print" size="18"/> {{ __('admin.invoice_print') }}</a>
         </div>

@@ -139,6 +139,9 @@ final class MarketOrderWriter
                 }
                 // In this phase the transport is exclusively an in-process simulator: no network or external effect in SQL.
                 if ($online) {app(MarketPayments::class)->start($order);}
+                if (MarketNotifications::enabled()) {
+                    MarketNotifications::record($order,$online?'myfatoorah_pending_review':'order_confirmed');
+                }
                 return $order->load('items');
             },3);
         } catch (UniqueConstraintViolationException $e) {

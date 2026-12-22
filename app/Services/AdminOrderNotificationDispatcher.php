@@ -10,7 +10,7 @@ class AdminOrderNotificationDispatcher
 {
     public function dispatch(Order $order): void
     {
-        if (\App\Services\Payments\LegacyPaymentBoundary::marked($order)) {
+        if (!\App\Services\Notifications\LegacyNotificationBoundary::allows($order)) {
             return;
         }
 
@@ -20,7 +20,7 @@ class AdminOrderNotificationDispatcher
 
     public function dispatchPaymentFailed(Order $order): void
     {
-        if (\App\Services\Payments\LegacyPaymentBoundary::marked($order)) {
+        if (!\App\Services\Notifications\LegacyNotificationBoundary::allows($order)) {
             return;
         }
 
@@ -32,7 +32,7 @@ class AdminOrderNotificationDispatcher
 
     public function dispatchMyFatoorahPendingReview(Order $order): void
     {
-        if (\App\Services\Payments\LegacyPaymentBoundary::marked($order)) {
+        if (!\App\Services\Notifications\LegacyNotificationBoundary::allows($order)) {
             return;
         }
 

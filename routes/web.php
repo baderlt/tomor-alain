@@ -101,6 +101,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::patch('products/{product}/country-prices', [AdminProductController::class, 'updateCountryPrices'])->name('products.country-prices.update');
         Route::resource('products', AdminProductController::class)->except('show');
         Route::resource('banners', AdminBannerController::class)->except('show');
+        Route::get('market-notifications/{order}', \App\Http\Controllers\Admin\MarketNotificationPreviewController::class)
+            ->whereNumber('order')->name('market-notifications.show');
         Route::get('orders/{order}/print', [AdminOrderController::class, 'print'])->name('orders.print');
         Route::resource('orders', AdminOrderController::class)->only(['index', 'show', 'update']);
         Route::get('/settings', [AdminSettingsController::class, 'edit'])->name('settings.edit');
