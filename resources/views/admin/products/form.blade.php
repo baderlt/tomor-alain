@@ -2,7 +2,8 @@
 
 @php
     $variantGroups = old('variant_groups', $product->variant_groups ?? []);
-    $variantRows = old('variants', $product->exists ? $product->variants->toArray() : []);
+    $savedVariants = $product->exists ? $product->variants->keyBy('id') : collect();
+    $variantRows = old('variants', $savedVariants->values()->map->attributesToArray()->all());
 @endphp
 
 @section('title', $product->exists ? __('admin.edit').' '.$product->localized('name') : __('admin.create').' '.__('admin.products'))
@@ -10,6 +11,7 @@
 @section('content')
 <form class="admin-form product-editor" method="POST" enctype="multipart/form-data" action="{{ $product->exists ? route('admin.products.update', $product) : route('admin.products.store') }}">
     @csrf
+    <input type="hidden" name="country_price_form" value="1">
     @if($product->exists) @method('PUT') @endif
 
     <div class="editor-hero">
@@ -90,12 +92,12 @@
                         @error('category_id')<small class="field-error">{{ $message }}</small>@enderror
                     </label>
                     <label>
-                        <span>{{ __('admin.regular_price') }} *</span>
+                        <span>{{ __('admin.regular_price') }} <bdi>AED</bdi> *</span>
                         <input type="number" step=".01" min="0" name="price" value="{{ old('price', $product->price ?? 0) }}" required placeholder="Ex: 120">
                         @error('price')<small class="field-error">{{ $message }}</small>@enderror
                     </label>
                     <label>
-                        <span>{{ __('admin.promo_price') }}</span>
+                        <span>{{ __('admin.promo_price') }} <bdi>AED</bdi></span>
                         <input type="number" step=".01" min="0" name="promo_price" value="{{ old('promo_price', $product->promo_price) }}" placeholder="{{ __('admin.optional') }}">
                         <small>{{ __('admin.invalid_promo_ignored') }}</small>
                         @error('promo_price')<small class="field-error">{{ $message }}</small>@enderror
@@ -117,6 +119,25 @@
                         @error('slug')<small class="field-error">{{ $message }}</small>@enderror
                     </label>
                 </div>
+            </section>
+
+            <section class="admin-card editor-card">
+                <h2>{{ __('catalog-pricing.title') }}</h2>
+                @include('admin.products.country-prices', ['owner' => $product, 'rowKey' => null, 'template' => false])
+                @if($product->exists)
+                    <div class="price-only-actions" data-price-only-actions hidden>
+                        <button type="button" class="btn btn-secondary"
+                            data-price-only-url="{{ route('admin.products.country-prices.update', $product) }}"
+                            data-saved="{{ __('catalog-pricing.saved') }}"
+                            data-unchanged="{{ __('catalog-pricing.unchanged') }}"
+                            data-remove-hint="{{ __('catalog-pricing.remove_hint') }}"
+                            data-failed="{{ __('catalog-pricing.failed') }}">
+                            {{ __('catalog-pricing.save_only') }}
+                        </button>
+                        <small>{{ __('catalog-pricing.save_only_help') }}</small>
+                        <p data-price-only-message role="status" aria-live="polite"></p>
+                    </div>
+                @endif
             </section>
 
             <div class="variant-section" data-variant-section>
@@ -166,15 +187,16 @@
                             <p>{{ __('admin.variant_combinations_help') }}</p>
                         </div>
                         <div class="variant-actions">
-                            <button type="button" class="btn btn-secondary" data-generate-variants><x-admin-icon name="spark" size="17"/> {{ __('admin.generate') }}</button>
+                            <button type="button" class="btn btn-secondary" data-generate-variants @if($savedVariants->isNotEmpty()) data-preserve-variants disabled @endif><x-admin-icon name="spark" size="17"/> {{ __('admin.generate') }}</button>
                             <button type="button" class="btn btn-secondary" data-add-variant><x-admin-icon name="plus" size="17"/> {{ __('admin.variant') }}</button>
                         </div>
                     </div>
 
+                    @if($savedVariants->isNotEmpty())<p>{{ __('catalog-pricing.generate_guard') }}</p>@endif
                     <div class="modern-variants-list" data-variants>
                         @foreach($variantRows as $variantIndex => $variant)
                             <div class="variant-row variant-card" data-variant-index="{{ $variantIndex }}">
-                                <input type="hidden" name="variants[{{ $variantIndex }}][id]" value="{{ $variant['id'] ?? '' }}">
+                                <input type="hidden" name="variants[{{ $variantIndex }}][id]" data-variant-id value="{{ $variant['id'] ?? '' }}">
                                 <div class="variant-row-head">
                                     <strong>{{ __('admin.variant') }} {{ $loop->iteration }}</strong>
                                     <button type="button" aria-label="{{ __('admin.remove_variant') }}" data-remove-variant>×</button>
@@ -199,12 +221,16 @@
                                     <label dir="rtl"><span>{{ __('admin.name_ar') }}</span><input data-variant-field="name_ar" name="variants[{{ $variantIndex }}][name_ar]" value="{{ $variant['name_ar'] ?? '' }}" placeholder="{{ __('admin.automatic_ar') }}"></label>
                                     <label><span>{{ __('admin.name_en') }}</span><input data-variant-field="name_en" name="variants[{{ $variantIndex }}][name_en]" value="{{ $variant['name_en'] ?? $variant['name_fr'] ?? '' }}" placeholder="{{ __('admin.auto') }}"></label>
                                     <label><span>{{ __('admin.sku') }}</span><input data-variant-field="sku" name="variants[{{ $variantIndex }}][sku]" value="{{ $variant['sku'] ?? '' }}" placeholder="{{ __('admin.auto') }}"></label>
-                                    <label><span>{{ __('admin.price') }}</span><input data-variant-field="price" type="number" step=".01" min="0" name="variants[{{ $variantIndex }}][price]" value="{{ $variant['price'] ?? '' }}" placeholder="{{ __('admin.regular_price') }}"></label>
-                                    <label><span>{{ __('admin.promo') }}</span><input type="number" step=".01" min="0" name="variants[{{ $variantIndex }}][promo_price]" value="{{ $variant['promo_price'] ?? '' }}" placeholder="{{ __('admin.optional') }}"></label>
+                                    <label><span>{{ __('admin.price') }} <bdi>AED</bdi></span><input data-variant-field="price" type="number" step=".01" min="0" name="variants[{{ $variantIndex }}][price]" value="{{ $variant['price'] ?? '' }}" placeholder="{{ __('admin.regular_price') }}"></label>
+                                    <label><span>{{ __('admin.promo') }} <bdi>AED</bdi></span><input type="number" step=".01" min="0" name="variants[{{ $variantIndex }}][promo_price]" value="{{ $variant['promo_price'] ?? '' }}" placeholder="{{ __('admin.optional') }}"></label>
                                     <label><span>{{ __('admin.stock') }}</span><input type="number" min="0" name="variants[{{ $variantIndex }}][stock]" value="{{ $variant['stock'] ?? 0 }}"></label>
                                     <label><span>{{ __('admin.image') }}</span><input type="file" name="variants[{{ $variantIndex }}][image]" accept="image/png,image/jpeg,image/webp">@if(! empty($variant['image']))<img class="form-preview" src="{{ asset('storage/'.$variant['image']) }}" alt="{{ $variant['name_'.app()->getLocale()] ?? $variant['name_en'] ?? $variant['name_ar'] ?? $variant['name_fr'] ?? '' }}">@endif</label>
                                     <label class="checkbox switch-line"><input type="checkbox" name="variants[{{ $variantIndex }}][is_active]" value="1" @checked($variant['is_active'] ?? true)> {{ __('admin.active') }}</label>
                                 </div>
+                                <details class="seo-details" @if($errors->has('variants.'.$variantIndex.'.country_prices*')) open @endif>
+                                    <summary>{{ __('catalog-pricing.variant_title') }}</summary>
+                                    @include('admin.products.country-prices', ['owner' => is_scalar($variant['id'] ?? null) ? $savedVariants->get($variant['id']) : null, 'rowKey' => $variantIndex, 'template' => false])
+                                </details>
                             </div>
                         @endforeach
                     </div>
@@ -278,12 +304,16 @@
                 <label dir="rtl"><span>{{ __('admin.name_ar') }}</span><input data-variant-field="name_ar" data-name="name_ar" placeholder="{{ __('admin.automatic_ar') }}"></label>
                 <label><span>{{ __('admin.name_en') }}</span><input data-variant-field="name_en" data-name="name_en" placeholder="{{ __('admin.auto') }}"></label>
                 <label><span>{{ __('admin.sku') }}</span><input data-variant-field="sku" data-name="sku" placeholder="{{ __('admin.auto') }}"></label>
-                <label><span>{{ __('admin.price') }}</span><input data-variant-field="price" type="number" step=".01" min="0" data-name="price" placeholder="{{ __('admin.regular_price') }}"></label>
-                <label><span>{{ __('admin.promo') }}</span><input type="number" step=".01" min="0" data-name="promo_price" placeholder="{{ __('admin.optional') }}"></label>
+                <label><span>{{ __('admin.price') }} <bdi>AED</bdi></span><input data-variant-field="price" type="number" step=".01" min="0" data-name="price" placeholder="{{ __('admin.regular_price') }}"></label>
+                <label><span>{{ __('admin.promo') }} <bdi>AED</bdi></span><input type="number" step=".01" min="0" data-name="promo_price" placeholder="{{ __('admin.optional') }}"></label>
                 <label><span>{{ __('admin.stock') }}</span><input type="number" min="0" data-name="stock" value="0"></label>
                 <label><span>{{ __('admin.image') }}</span><input type="file" accept="image/png,image/jpeg,image/webp" data-name="image"></label>
                 <label class="checkbox switch-line"><input type="checkbox" value="1" data-name="is_active" checked> {{ __('admin.active') }}</label>
             </div>
+            <details class="seo-details">
+                <summary>{{ __('catalog-pricing.variant_title') }}</summary>
+                @include('admin.products.country-prices', ['owner' => null, 'rowKey' => null, 'template' => true])
+            </details>
         </div>
     </template>
 
@@ -291,5 +321,6 @@
         <span>{{ $product->exists ? __('admin.last_saved', ['date' => $product->updated_at?->format('d/m/Y H:i')]) : __('admin.new_product') }}</span>
         <button class="btn" type="submit"><x-admin-icon name="save" size="18"/> {{ __('admin.save') }}</button>
     </div>
+    <input type="hidden" name="country_price_form_complete" value="1">
 </form>
 @endsection

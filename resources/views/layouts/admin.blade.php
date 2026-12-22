@@ -18,6 +18,7 @@
         'admin.pages.index' => ['file', __('admin.pages')],
         'admin.messages.index' => ['message', __('admin.messages')],
         'admin.settings.edit' => ['settings', __('admin.settings')],
+        'admin.countries.edit' => ['globe', __('admin.country_settings')],
         'admin.account.edit' => ['user', __('admin.admin_account')],
     ];
 @endphp

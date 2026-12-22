@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\OrderAmount;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -11,7 +12,7 @@ class OrderItem extends Model
 
     protected function casts(): array
     {
-        return ['unit_price' => 'decimal:2', 'line_total' => 'decimal:2', 'product_snapshot' => 'array'];
+        return ['unit_price' => OrderAmount::class, 'line_total' => OrderAmount::class, 'product_snapshot' => 'array'];
     }
 
     public function order(): BelongsTo

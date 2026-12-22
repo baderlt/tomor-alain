@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 use App\Http\Controllers\Admin\BannerController as AdminBannerController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\ContactMessageController as AdminContactMessageController;
+use App\Http\Controllers\Admin\CountrySettingsController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\PageController as AdminPageController;
@@ -78,11 +79,16 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/account/password', [AdminAccountController::class, 'password'])->name('account.password');
         Route::resource('categories', AdminCategoryController::class)->except('show');
         Route::patch('products/{product}/toggle', [AdminProductController::class, 'toggle'])->name('products.toggle');
+        Route::patch('products/{product}/country-prices', [AdminProductController::class, 'updateCountryPrices'])->name('products.country-prices.update');
         Route::resource('products', AdminProductController::class)->except('show');
         Route::resource('banners', AdminBannerController::class)->except('show');
         Route::get('orders/{order}/print', [AdminOrderController::class, 'print'])->name('orders.print');
         Route::resource('orders', AdminOrderController::class)->only(['index', 'show', 'update']);
         Route::get('/settings', [AdminSettingsController::class, 'edit'])->name('settings.edit');
+        Route::get('/settings/countries/{code?}', [CountrySettingsController::class, 'edit'])
+            ->whereIn('code', ['AE', 'QA', 'OM'])->name('countries.edit');
+        Route::put('/settings/countries/{country}', [CountrySettingsController::class, 'update'])
+            ->whereIn('country', ['AE', 'QA', 'OM'])->name('countries.update');
         Route::put('/settings', [AdminSettingsController::class, 'update'])->name('settings.update');
         Route::put('/settings/payments', [AdminSettingsController::class, 'payments'])->name('settings.payments');
         Route::post('/settings/tabby/webhook/{environment}', [AdminSettingsController::class, 'connectTabbyWebhook'])

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Country;
 use App\Models\Order;
 use App\Models\PaymentMethod;
 use App\Models\Product;
@@ -75,6 +76,15 @@ class OrderService
                 $paymentFeePercentage = PaymentMethodFee::percentage($paymentMethod);
                 $paymentFee = PaymentMethodFee::amount($subtotal, $paymentFeePercentage);
                 $currency = Setting::currencyCode();
+                // The current checkout only serves the UAE. Never infer a country for old orders.
+                unset($customer['delivery_country_code']);
+                if (config('app.multi_country')) {
+                    $country = Country::active()->whereKey(Country::DEFAULT_CODE)->where('currency', $currency)->first();
+                    if (! $country) {
+                        throw ValidationException::withMessages(['cart' => __('store.payment_unavailable')]);
+                    }
+                    $customer['delivery_country_code'] = $country->code;
+                }
                 if (in_array($customer['payment_method'], ['tabby', 'tamara'], true) && ! $paymentMethod) {
                     throw ValidationException::withMessages(['payment_method' => __('store.payment_unavailable')]);
                 }

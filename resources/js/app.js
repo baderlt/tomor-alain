@@ -283,16 +283,115 @@ window.addEventListener('pageshow', () => {
 
 const toggle = document.querySelector('[data-variant-toggle]');
 const variantSection = document.querySelector('[data-variant-section]');
+const syncCountryPriceFields = (panel) => {
+    const clear = Boolean(panel.querySelector('[data-clear-price]')?.checked);
+    const hiddenVariant = Boolean(panel.closest('[data-variant-section]') && !toggle?.checked);
+    panel.querySelectorAll('[data-country-amount]').forEach((input) => {
+        input.disabled = hiddenVariant || clear;
+    });
+};
+document.addEventListener('change', (event) => {
+    if (event.target.matches('[data-clear-price]')) {
+        syncCountryPriceFields(event.target.closest('[data-country-price]'));
+    }
+});
 const syncVariantVisibility = () => {
     const visible = Boolean(toggle?.checked);
     variantSection?.classList.toggle('visible', visible);
     variantSection?.querySelectorAll('input, select, textarea, button').forEach((control) => {
-        control.disabled = !visible;
+        control.disabled = !visible || control.hasAttribute('data-preserve-variants');
     });
+    document.querySelectorAll('[data-country-price]').forEach(syncCountryPriceFields);
 };
 toggle?.addEventListener('change', syncVariantVisibility);
 syncVariantVisibility();
 
+// Submit a separate sparse request so a pricing-only save cannot overwrite stock or media.
+const priceOnlyButton = document.querySelector('[data-price-only-url]');
+if (priceOnlyButton) {
+    const actions = priceOnlyButton.closest('[data-price-only-actions]');
+    const form = priceOnlyButton.form;
+    const status = actions.querySelector('[data-price-only-message]');
+    actions.hidden = false;
+    priceOnlyButton.addEventListener('click', async () => {
+        if (priceOnlyButton.disabled) return;
+        const body = new FormData();
+        body.set('_token', form.elements.namedItem('_token').value);
+        body.set('_method', 'PATCH');
+        body.set('country_price_form', '1');
+        const submitted = [];
+        for (const panel of form.querySelectorAll('[data-country-price]')) {
+            const variant = panel.closest('[data-variant-index]');
+            const id = variant?.querySelector('[data-variant-id]');
+            if (variant && (!id?.value || id.disabled)) continue;
+            const clear = panel.querySelector('[data-clear-price]');
+            const amounts = [...panel.querySelectorAll('[data-country-amount]')];
+            const regular = amounts.find((f) => f.dataset.countryAmount === 'price');
+            const changed = amounts.filter((f) => f.value !== f.dataset.savedPrice);
+            if (!clear.checked && !changed.length) continue;
+            if (clear.checked) {
+                body.set(clear.name, '1');
+                submitted.push({panel, clear, amounts, cleared: true, sent: new Map(amounts.map((f) => [f, f.value]))});
+            } else {
+                if (regular.value === '' && regular.dataset.savedPrice !== '') {
+                    status.textContent = priceOnlyButton.dataset.removeHint;
+                    const details = panel.closest('details');
+                    if (details) details.open = true;
+                    clear.focus();
+                    return;
+                }
+                const sent = new Map();
+                for (const field of changed) {
+                    if (!field.reportValidity()) return;
+                    body.set(field.name, field.value);
+                    sent.set(field, field.value);
+                }
+                submitted.push({panel, clear, amounts, cleared: false, sent});
+            }
+            if (id) body.set(id.name, id.value);
+        }
+        if (!submitted.length) {
+            status.textContent = priceOnlyButton.dataset.unchanged;
+            return;
+        }
+        body.set('country_price_form_complete', '1');
+        status.textContent = '';
+        priceOnlyButton.disabled = true;
+        actions.setAttribute('aria-busy', 'true');
+        try {
+            const response = await fetch(priceOnlyButton.dataset.priceOnlyUrl, {
+                method: 'POST', credentials: 'same-origin', redirect: 'error',
+                headers: {Accept: 'application/json'}, body,
+            });
+            if (response.ok && (response.status === 204 || response.headers.get('content-type')?.includes('application/json'))) {
+                for (const item of submitted) {
+                    if (item.cleared) {
+                        const stillClearing = item.clear.checked;
+                        for (const field of item.amounts) {
+                            field.dataset.savedPrice = '';
+                            if (stillClearing && field.value === item.sent.get(field)) field.value = '';
+                        }
+                        item.clear.checked = false;
+                        syncCountryPriceFields(item.panel);
+                    } else {
+                        for (const [field, value] of item.sent) field.dataset.savedPrice = value;
+                    }
+                }
+                status.textContent = priceOnlyButton.dataset.saved;
+            } else if (response.status === 422) {
+                const {errors = {}} = await response.json();
+                status.textContent = Object.values(errors).flat().join(' ') || priceOnlyButton.dataset.failed;
+            } else {
+                status.textContent = priceOnlyButton.dataset.failed;
+            }
+        } catch {
+            status.textContent = priceOnlyButton.dataset.failed;
+        } finally {
+            priceOnlyButton.disabled = false;
+            actions.removeAttribute('aria-busy');
+        }
+    });
+}
 const variants = document.querySelector('[data-variants]');
 const variantGroups = document.querySelector('[data-variant-groups]');
 const nextIndex = (elements, attribute) => Math.max(-1, ...[...elements].map((element) => Number(element.dataset[attribute]) || 0)) + 1;
@@ -417,6 +516,10 @@ const addVariant = () => {
     fragment.querySelectorAll('[data-name]').forEach((input) => {
         input.name = `variants[${index}][${input.dataset.name}]`;
         input.removeAttribute('data-name');
+    });
+    row.querySelectorAll('[data-variant-price-name]').forEach((input) => {
+        input.name = `variants[${index}]${input.dataset.variantPriceName}`;
+        input.removeAttribute('data-variant-price-name');
     });
     variants.appendChild(fragment);
     syncVariantOptionFields();

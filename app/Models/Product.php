@@ -7,6 +7,7 @@ use App\Support\StorefrontCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -43,6 +44,12 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    public function countryPrices(): BelongsToMany
+    {
+        return $this->belongsToMany(Country::class, 'product_country_prices', 'product_id', 'country_code')
+            ->withPivot('price', 'promo_price');
     }
 
     public function images(): HasMany
