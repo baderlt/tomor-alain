@@ -23,11 +23,11 @@ final class MarketCartQuote
 
     public function __construct(private readonly CountryPriceResolver $prices) {}
 
-    public function quote(array $raw, Country $country, ?string $city = null, ?string $cityCountryCode = null): array
+    public function quote(array $raw, Country $country, ?string $city = null, ?string $cityCountryCode = null, ?array $lockedSettings = null): array
     {
         [$currency, $scale] = self::MONEY[$country->code ?? ''] ?? [null, 2];
         $validMarket = $currency !== null && $currency === $country->currency && $country->is_active
-            && Setting::currencyCode() === 'AED';
+            && ($lockedSettings === null ? Setting::currencyCode() : Setting::currencyCodeFrom($lockedSettings)) === 'AED';
         $ids = $variantIds = $lines = [];
         foreach ($raw as $key => $input) {
             $line = is_array($input) ? $input : [];
@@ -45,7 +45,7 @@ final class MarketCartQuote
                 }
             }
             $lines[$key] = ['key' => $key, 'product_id' => $id, 'variant_id' => $variantId, 'quantity' => $quantity,
-                'product' => null, 'variant' => null, 'regular_price' => null, 'promo_price' => null,
+                'product' => null, 'variant' => null, 'regular_price' => null, 'promo_price' => null, 'price_source' => null,
                 'price' => null, 'total' => null, 'available' => false, 'reason' => $valid ? null : 'malformed'];
         }
 
@@ -89,6 +89,12 @@ final class MarketCartQuote
                     $unit = $offer['promo_price'] ?? $offer['price'];
                     $lineTotal = BigDecimal::of($unit)->multipliedBy($quantity);
                     $lines[$key]['regular_price'] = $offer['price'];
+                    $lines[$key]['price_source'] = $offer['source'];
+                    if ($offer['source'] === 'converted') {
+                        // The resolver validated this very country's raw rate exactly before conversion.
+                        $lines[$key]['base_currency'] = 'AED';
+                        $lines[$key]['exchange_rate'] = $country->exchange_rate; // decimal:8, destination units per AED.
+                    }
                     $lines[$key]['promo_price'] = $offer['promo_price'];
                     $lines[$key]['price'] = $unit;
                     $lines[$key]['total'] = (string) $lineTotal;
@@ -101,7 +107,7 @@ final class MarketCartQuote
         }
 
         $shipping = $this->shipping($country, $linesValid ? $subtotal : null, $scale, $raw === [],
-            $cityCountryCode === $country->code ? $city : null);
+            $cityCountryCode === $country->code ? $city : null, $lockedSettings);
         $total = $shipping['fee'] === null ? null : (string) $subtotal->plus($shipping['fee']);
 
         return ['code' => $country->code, 'currency' => $currency, 'items' => collect($lines), 'count' => $count,
@@ -109,7 +115,7 @@ final class MarketCartQuote
             'subtotal' => $linesValid ? (string) $subtotal : null, 'shipping' => $shipping, 'total' => $total];
     }
 
-    private function shipping(Country $country, ?BigDecimal $subtotal, int $scale, bool $empty, ?string $city): array
+    private function shipping(Country $country, ?BigDecimal $subtotal, int $scale, bool $empty, ?string $city, ?array $lockedSettings): array
     {
         $unknown = ['fee' => null, 'free' => false, 'is_free' => false, 'reason' => 'unavailable',
             'threshold' => null, 'remaining' => null, 'city_free' => false];
@@ -126,7 +132,11 @@ final class MarketCartQuote
         $legacy = $country->code === 'AE' && (array_key_exists('has_country_settings', $attrs)
             ? (int) $attrs['has_country_settings'] === 0
             : array_key_exists('checkout_settings', $attrs) && $attrs['checkout_settings'] === null);
-        if ($legacy) {
+        if ($legacy && $lockedSettings !== null) {
+            $feeInput = $lockedSettings['shipping_fee'] ?? '0';
+            $thresholdInput = $lockedSettings['free_shipping_threshold'] ?? null;
+            $list = preg_split('/[\r\n,;\x{060C}]+/u', (string)($lockedSettings['free_shipping_cities'] ?? '')) ?: [];
+        } elseif ($legacy) {
             $feeInput = Setting::valueOf('shipping_fee', '0'); // The existing AED shop explicitly defaults to free.
             $thresholdInput = Setting::valueOf('free_shipping_threshold');
             $list = preg_split('/[\r\n,;\x{060C}]+/u', (string) Setting::valueOf('free_shipping_cities', '')) ?: [];

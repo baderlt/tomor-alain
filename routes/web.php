@@ -49,6 +49,7 @@ Route::post('/cart/{product}', [CartController::class, 'store'])->middleware([Pr
 Route::patch('/cart/{key}', [CartController::class, 'update'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.update');
 Route::delete('/cart/{key}', [CartController::class, 'destroy'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.destroy');
 
+Route::post('/checkout/market/order', \App\Http\Controllers\MarketOrderController::class)->middleware(PrepareStoreMarketPreview::class)->name('checkout.market.order');
 Route::post('/checkout/delivery/country', [MarketDeliveryController::class, 'country'])->middleware([PrepareStoreMarketPreview::class, GuardDeliveryPreview::class])->name('checkout.delivery.country');
 Route::post('/checkout/delivery/review', [MarketDeliveryController::class, 'review'])->middleware([PrepareStoreMarketPreview::class, GuardDeliveryPreview::class])->name('checkout.delivery.review');
 Route::get('/checkout', [CheckoutController::class, 'create'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('checkout.create');

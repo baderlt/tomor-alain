@@ -12,6 +12,9 @@ final class PrepareStoreMarketPreview
 {
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->routeIs('checkout.market.order') && ! \App\Services\Storefront\MarketOrderWriter::enabled()) {
+            return response('Not Found',404,['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer','X-Robots-Tag'=>'noindex, nofollow']);
+        }
         $delivery = \App\Services\Storefront\MarketCheckout::enabled();
         if ($request->routeIs('checkout.delivery.*') && ! $delivery) {
             return response('Not Found',404,['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer','X-Robots-Tag'=>'noindex, nofollow']);

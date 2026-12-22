@@ -43,7 +43,17 @@ final class MarketDeliveryController
             return response()->view('store.market-delivery-checkout',
                 ['deliveryErrors'=>$e->errors(), 'errors'=>$bag] + $checkout->data($r,$checkout->displayDraft($body)),422);
         }
-        return $this->respond($r, $checkout->reviewed($r,$details));
+        try {
+            return $this->respond($r, $checkout->reviewed($r,$details));
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            if ($e->getStatusCode() !== 409 || ! \App\Services\Storefront\MarketOrderWriter::enabled()) {
+                throw $e;
+            }
+            $headers = ['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer','X-Robots-Tag'=>'noindex, nofollow'];
+            return $r->expectsJson()
+                ? response()->json(['code'=>'market_order_changed','message'=>__('store-order-preview.stale_note')],409,$headers)
+                : response()->view('store.market-order-conflict',[],409,$headers);
+        }
     }
 
     private function respond(Request $r,array $data): Response
@@ -58,6 +68,14 @@ final class MarketDeliveryController
             'deliveryCanTestCod'=>$data['deliveryCanTestCod']];
         if ($data['deliveryReviewed']) {
             $result['normalized_phone'] = $data['delivery']['phone'];
+        }
+        if ($data['marketOrderPreview'] ?? false) {
+            $result['deliveryCanStageOrder'] = $data['deliveryCanStageOrder'] ?? false;
+            if ($result['deliveryCanStageOrder']) {
+                $result['deliveryStageKey']=$data['deliveryStageKey'];
+                $result['deliveryStageToken']=$data['deliveryStageToken'];
+                $result['deliveryStageAmounts']=$data['deliveryStageAmounts'];
+            }
         }
         if ($data['deliveryCanTestCod']) {
             $result['deliveryOrderKey'] = $data['deliveryOrderKey'];

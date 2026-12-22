@@ -52,6 +52,7 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer(['layouts.store', 'store.*', 'partials.cart-drawer-content'], function ($view) {
             $request = request();
+            if (in_array($view->name(), ['store.market-order-receipt','store.market-order-conflict'], true)) { return; }
 
             $market = MarketPreview::viewData($request);
             $view->with($market);

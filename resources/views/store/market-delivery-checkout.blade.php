@@ -14,6 +14,7 @@
     $mapLink = $ready ? ($deliveryMapsUrl ?? null) : null;
     $confirmed = (bool) ($deliveryConfirmed ?? false);
     $range = $current && isset($markets[$current]) ? $markets[$current] : [];
+    $blockMissingDelivery = ($marketOrderPreview ?? false) && ($quote['lines_available'] ?? false) && ! $lines->isEmpty() && ($quote['shipping']['fee'] ?? null) === null;
     $hadPin = $text('latitude') !== '' || $text('longitude') !== '';
 @endphp
 <!doctype html>
@@ -91,7 +92,8 @@
                 <button type="button" data-clear-pin hidden>{{ __('store-delivery.clear_pin') }}</button>
             </details>
             <p role="status" data-delivery-form-note>@unless($confirmed){{ __('store-delivery.choose_first') }}@endunless</p>
-            <button class="btn" type="submit" @disabled(!$confirmed || $lines->isEmpty() || !($quote['lines_available'] ?? false))>{{ __('store-delivery.review') }}</button>
+            @if($blockMissingDelivery)<p role="status" class="market-cart-warning">{{ __('store-order-preview.no_delivery_quote') }}</p>@endif
+            <button class="btn" type="submit" @disabled(!$confirmed || $lines->isEmpty() || !($quote['lines_available'] ?? false) || $blockMissingDelivery)>{{ __('store-delivery.review') }}</button>
         </form></section>
         @endif
     </div>
@@ -104,11 +106,34 @@
         </li>@endforeach</ul>
         @unless($quote['lines_available'] ?? false)<p class="market-cart-warning">{{ __('store-cart-market.partial') }}</p>@endunless
         @endif
-        @include('partials.market-cart-totals',['quote'=>$quote])
+        @if(($marketOrderPreview ?? false) && $ready && !empty($deliveryStageAmounts))
+            @include('partials.market-order-amounts',['amounts'=>$deliveryStageAmounts])
+        @else
+            @include('partials.market-cart-totals',['quote'=>$quote])
+        @endif
         @if($ready && $mapLink)
             <div data-external-map><a class="continue-link" href="{{ $mapLink }}" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">{{ __('store-delivery.external') }}</a><small>{{ __('store-delivery.privacy') }}</small></div>
         @endif
-        @if($ready && ($deliveryCanTestCod ?? false) && $current === 'AE' && !empty($deliveryOrderKey))
+        @if($marketOrderPreview ?? false)
+            @if($ready && ($deliveryCanStageOrder ?? false) && !empty($deliveryStageKey) && !empty($deliveryStageToken))
+            <section class="stage-order-confirm" data-stage-order-panel aria-labelledby="stage-order-title">
+                <h3 id="stage-order-title">{{ __('store-order-preview.review_title') }}</h3>
+                <p>{{ __('store-order-preview.destination') }}: <strong>{{ __('admin.countries.'.$current) }} · {{ $text('city') }}</strong></p>
+                @if($text('area') !== '' || $text('address') !== '')<p>{{ trim($text('area').' '.$text('address')) }}</p>@endif
+                <p class="market-cart-info" id="stage-order-warning">{{ __('store-order-preview.review_note') }}</p>
+                <form method="POST" action="{{ \App\Support\MarketLinks::route('checkout.market.order') }}" data-staged-order data-busy-text="{{ __('store-order-preview.busy') }}">
+                    @csrf @include('partials.market-cart-marker')
+                    <input type="hidden" name="idempotency_key" value="{{ $deliveryStageKey }}">
+                    <input type="hidden" name="order_review" value="{{ $deliveryStageToken }}">
+                    <input type="hidden" name="payment_method" value="cod">
+                    <button type="submit" class="btn" aria-describedby="stage-order-warning">{{ __('store-order-preview.record') }}</button>
+                    <span role="status" aria-live="polite" data-stage-submit-status></span>
+                </form>
+            </section>
+            @else
+                <p class="market-cart-info">{{ __('store-order-preview.test_only') }}. {{ __('store-order-preview.review_again') }}</p>
+            @endif
+        @elseif($ready && ($deliveryCanTestCod ?? false) && $current === 'AE' && !empty($deliveryOrderKey))
             <form method="POST" action="{{ \App\Support\MarketLinks::route('checkout.store') }}" data-delivery-test-order>
                 @csrf @include('partials.market-cart-marker')
                 <input type="hidden" name="idempotency_key" value="{{ $deliveryOrderKey }}"><input type="hidden" name="payment_method" value="cod">

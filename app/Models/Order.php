@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\OrderAmount;
+use App\Models\Concerns\ProtectsMarketSnapshot;
 use App\Support\StorefrontCache;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,12 +12,21 @@ use Illuminate\Support\Facades\Cache;
 
 class Order extends Model
 {
+    use ProtectsMarketSnapshot;
+
     public const STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
 
     protected $guarded = [];
 
+    protected $hidden = ['market_order_snapshot'];
+
     protected static function booted(): void
     {
+        static::updating(static fn (self $order) => $order->protectMarketFacts('market_order_snapshot', [
+            'number', 'public_token', 'idempotency_key', 'delivery_country_code', 'currency', 'locale', 'customer_name',
+            'phone', 'email', 'address', 'postal_code', 'city', 'note', 'payment_method', 'subtotal', 'shipping_total',
+            'discount_total', 'payment_fee_amount', 'payment_fee_percentage', 'total',
+        ]));
         static::saved(function (self $order) {
             // A cancelled order can restore shared stock via builder increments
             // (without firing Product/Variant events).
@@ -45,6 +55,7 @@ class Order extends Model
             'payment_initiated_at' => 'datetime',
             'paid_at' => 'datetime',
             'payment_metadata' => 'encrypted:array',
+            'market_order_snapshot' => 'encrypted:array',
         ];
     }
 

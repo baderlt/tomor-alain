@@ -29,7 +29,7 @@ final class MarketCheckout
         $draft += ['delivery_country'=>$m['code'], 'contact_country'=>$m['code'], 'phone'=>'',
             'city'=>$confirmed ? ($q['city'] ?? '') : '', 'area'=>'', 'address'=>'', 'postal_code'=>'',
             'latitude'=>null, 'longitude'=>null, 'location_country'=>null, 'location_confirmed'=>false];
-        return ['marketCheckoutPreview'=>true, 'delivery'=>$draft, 'deliveryMarkets'=>$markets, 'contactMarkets'=>$meta,
+        return ['marketCheckoutPreview'=>true,'marketOrderPreview'=>MarketOrderWriter::enabled(), 'delivery'=>$draft, 'deliveryMarkets'=>$markets, 'contactMarkets'=>$meta,
             'deliveryConfirmed'=>$confirmed, 'deliveryReviewed'=>$reviewed, 'deliveryMapsUrl'=>$draft['maps_url'] ?? null,
             'deliveryCanTestCod'=>false, 'deliveryOrderKey'=>null, 'deliveryOrderAddress'=>null] + MarketPreview::viewData($r);
     }
@@ -57,7 +57,7 @@ final class MarketCheckout
         } else {
             $s->increment('storefront.cart_version');
         }
-        $s->forget(['storefront.delivery_has_draft','storefront.delivery_review']);
+        $s->forget(['storefront.delivery_has_draft','storefront.delivery_review','storefront.stage_order_pending']);
         $s->put(StoreCountryContext::SESSION_KEY, $code);
         $s->put('storefront.delivery_confirmed', $code);
         foreach (['market_preview_context','market_cart_quote','market_cart_base_revision','market_city_estimate','storefront_data'] as $attribute) {
@@ -75,6 +75,9 @@ final class MarketCheckout
         $r->session()->put('storefront.delivery_has_draft', true);
         $d = $this->data($r, $details, true);
         $q = $d['marketCartQuote'];
+        if (MarketOrderWriter::enabled()) {
+            return array_replace($d, app(MarketOrderReview::class)->offer($r,$details,$q));
+        }
         // Legacy schema/form accepts UAE mobile numbers only. A foreign contact is valid for review, never rewritten.
         $area = $details['area'] ?? '';
         $orderAddress = $area === '' ? $details['address'] : ($area."\n".$details['address']);
@@ -105,6 +108,8 @@ final class MarketCheckout
 
     public function allowsTestOrder(Request $r): bool
     {
+        // Never use the legacy unmarked /checkout submit as a shortcut around the Phase 8 snapshot writer.
+        if (MarketOrderWriter::enabled()) { return false; }
         $body = $r->isJson() ? $r->json()->all() : $r->request->all();
         if (array_diff(array_keys($body), ['_token','storefront_market','cart_revision','idempotency_key','phone',
               'city','address','postal_code','payment_method']) || $r->session()->get('storefront.delivery_confirmed') !== 'AE'

@@ -192,6 +192,12 @@ class CheckoutController extends Controller
     {
         $order = Order::where('public_token', $token)->with(['items.product.primaryImage', 'items.variant'])->firstOrFail();
 
+        // A public legacy receipt must not expose a staging order or queue purchase tracking.
+        if ($order->getRawOriginal('market_order_snapshot') !== null) {
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(
+                response('Not Found', 404, ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer'])
+            );
+        }
         app(MetaTracking::class)->claimOrderBrowserEvents($order);
 
         return view('store.order-success', compact('order'));

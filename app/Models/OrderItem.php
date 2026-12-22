@@ -3,16 +3,23 @@
 namespace App\Models;
 
 use App\Casts\OrderAmount;
+use App\Models\Concerns\ProtectsMarketSnapshot;
 use App\Support\StorefrontCache;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class OrderItem extends Model
 {
+    use ProtectsMarketSnapshot;
+
     protected $guarded = [];
 
     protected static function booted(): void
     {
+        static::updating(static fn (self $item) => $item->protectMarketFacts('market_price_snapshot', [
+            'order_id', 'product_id', 'product_variant_id', 'product_name', 'variant_name', 'sku', 'image',
+            'quantity', 'unit_price', 'line_total', 'product_snapshot',
+        ]));
         static::saved(static function (self $item) {
             if ($item->wasRecentlyCreated || $item->wasChanged(['order_id', 'product_id', 'quantity'])) {
                 StorefrontCache::previewRankingChanged();
@@ -23,7 +30,7 @@ class OrderItem extends Model
 
     protected function casts(): array
     {
-        return ['unit_price' => OrderAmount::class, 'line_total' => OrderAmount::class, 'product_snapshot' => 'array'];
+        return ['unit_price' => OrderAmount::class, 'line_total' => OrderAmount::class, 'product_snapshot' => 'array', 'market_price_snapshot' => 'array'];
     }
 
     public function order(): BelongsTo

@@ -64,12 +64,33 @@ function mountDelivery(root) {
     function dirty() {
         if (root.dataset.ready === '1') {
             root.dataset.ready = '0';
-            for (const s of ['[data-reviewed]','[data-delivery-test-order]','[data-external-map]']) { const el = $(s); if (el) el.hidden = true; }
+            for (const s of ['[data-reviewed]','[data-delivery-test-order]','[data-external-map]','[data-stage-order-panel]']) { const el = $(s); if (el) el.hidden = true; }
             note.textContent = messages.changed;
         }
         countryState();
     }
     form.addEventListener('input', dirty); form.addEventListener('change', dirty);
+    const stageForm = $('[data-staged-order]');
+    if(stageForm){
+        const button=stageForm.querySelector('button[type=submit]');
+        const status=stageForm.querySelector('[data-stage-submit-status]');
+        // Progressive enhancement only; server binds the reviewed facts, revision, and idempotency key.
+        let pending=false;
+        const reviewedFields=[...form.elements].filter(node=>node.name && !node.disabled && node.type!=='hidden');
+        const differsFromReview=()=>reviewedFields.some(node=>{
+            if(node.type==='checkbox')return node.checked!==node.defaultChecked;
+            if(node.tagName==='SELECT')return node.value!==([...node.options].find(opt=>opt.defaultSelected)||node.options[0])?.value;
+            return node.value!==node.defaultValue;
+        });
+        stageForm.addEventListener('submit',event=>{
+            if(pending){event.preventDefault();return;}
+            if(root.dataset.ready!=='1' || c('country').value!==market || differsFromReview()){
+                event.preventDefault();dirty();note.textContent=messages.changed;note.tabIndex=-1;note.focus();return;
+            }
+            pending=true;button.disabled=true;stageForm.setAttribute('aria-busy','true');status.textContent=stageForm.dataset.busyText;
+        });
+        window.addEventListener('pageshow',event=>{if(event.persisted){pending=false;button.disabled=false;stageForm.removeAttribute('aria-busy');status.textContent='';}});
+    }
     countryState();
     const opt = $('[data-pin-options]');
     const status = $('[data-map-status]');

@@ -18,7 +18,14 @@ class OrderAmount implements CastsAttributes
         $amount = BigDecimal::of((string) $value);
         // Lines and partial selects can lack currency. Preserve significant thousandths
         // without querying the parent order or changing legacy two-decimal payloads.
-        $scale = ($attributes['currency'] ?? null) === 'OMR'
+        $currency = $attributes['currency'] ?? null;
+        if ($currency === null && is_string($attributes['market_price_snapshot'] ?? null)) {
+            // A new line carries currency in its own immutable snapshot. No parent
+            // lookup for amounts such as 1.230 OMR; historical lines stay unchanged.
+            $snapshot = json_decode($attributes['market_price_snapshot'], true, 64);
+            $currency = is_array($snapshot) ? ($snapshot['currency'] ?? null) : null;
+        }
+        $scale = $currency === 'OMR'
             || $amount->strippedOfTrailingZeros()->getScale() >= 3 ? 3 : 2;
 
         return (string) $amount->toScale($scale, RoundingMode::HalfUp);
