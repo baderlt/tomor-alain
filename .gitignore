@@ -12,6 +12,9 @@
 /.vscode
 /.zed
 /auth.json
+# GeoLite2 databases and updater credentials belong outside the repository.
+*.mmdb
+GeoIP.conf
 /node_modules
 /public/build
 /public/hot

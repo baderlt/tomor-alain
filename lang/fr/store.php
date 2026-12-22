@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'country_choice_unavailable' => 'Sélectionnez un pays actuellement disponible.',
     'postal_code' => 'Code postal',
     'home' => 'Accueil', 'products' => 'Produits', 'categories' => 'Catégories', 'contact' => 'Contact', 'cart' => 'Panier',
     'search' => 'Rechercher un produit…', 'search_button' => 'Rechercher', 'shop_now' => 'Découvrir', 'featured' => 'Produits vedettes', 'latest' => 'Nouveautés',

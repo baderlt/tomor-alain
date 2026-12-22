@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'country_choice_unavailable' => 'اختر إحدى الدول المتاحة حاليًا.',
     'postal_code' => 'الرمز البريدي',
     'home' => 'الرئيسية', 'products' => 'المنتجات', 'categories' => 'التصنيفات', 'contact' => 'اتصل بنا', 'cart' => 'السلة',
     'search' => 'ابحث عن منتج…', 'search_button' => 'بحث', 'shop_now' => 'تسوق الآن', 'featured' => 'منتجات مميزة', 'latest' => 'وصل حديثاً',

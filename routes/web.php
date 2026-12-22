@@ -24,15 +24,17 @@ use App\Http\Controllers\Payment\MyFatoorahController;
 use App\Http\Controllers\Payment\BnplController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SeoController;
+use App\Http\Controllers\StoreCountrySelectionController;
+use App\Http\Middleware\ResolveStoreCountry;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', HomeController::class)->name('home');
-Route::get('/products', [CatalogController::class, 'index'])->name('products.index');
-Route::get('/search', [CatalogController::class, 'search'])->middleware('throttle:search')->name('search.index');
+Route::get('/', HomeController::class)->middleware(ResolveStoreCountry::class)->name('home');
+Route::get('/products', [CatalogController::class, 'index'])->middleware(ResolveStoreCountry::class)->name('products.index');
+Route::get('/search', [CatalogController::class, 'search'])->middleware('throttle:search')->middleware(ResolveStoreCountry::class)->name('search.index');
 Route::get('/search/suggestions', [SearchController::class, 'suggestions'])->middleware('throttle:search')->name('search.suggestions');
-Route::get('/categories/{category}', [CatalogController::class, 'category'])->name('categories.show');
-Route::get('/products/{product}/quick-view', [CatalogController::class, 'quickView'])->name('products.quick-view');
-Route::get('/products/{product}', [CatalogController::class, 'show'])->name('products.show');
+Route::get('/categories/{category}', [CatalogController::class, 'category'])->middleware(ResolveStoreCountry::class)->name('categories.show');
+Route::get('/products/{product}/quick-view', [CatalogController::class, 'quickView'])->middleware(ResolveStoreCountry::class)->name('products.quick-view');
+Route::get('/products/{product}', [CatalogController::class, 'show'])->middleware(ResolveStoreCountry::class)->name('products.show');
 Route::post('/meta/products/{product}/view', MetaProductViewController::class)
     ->middleware('throttle:60,1')->name('meta.product-view');
 
@@ -55,9 +57,10 @@ Route::post('/payments/{provider}/webhook', [BnplController::class, 'webhook'])-
 Route::get('/payments/{provider}/failed/{token}', [BnplController::class, 'failed'])->whereIn('provider', ['tabby', 'tamara'])->name('payments.bnpl.failed');
 Route::post('/payments/{provider}/retry/{token}', [BnplController::class, 'retry'])->whereIn('provider', ['tabby', 'tamara'])->middleware('throttle:checkout')->name('payments.bnpl.retry');
 
-Route::get('/contact', [ContactController::class, 'create'])->name('contact.create');
+Route::get('/contact', [ContactController::class, 'create'])->middleware(ResolveStoreCountry::class)->name('contact.create');
 Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:contact')->name('contact.store');
-Route::get('/pages/{page}', [PageController::class, 'show'])->name('pages.show');
+Route::get('/pages/{page}', [PageController::class, 'show'])->middleware(ResolveStoreCountry::class)->name('pages.show');
+Route::post('/storefront/country', StoreCountrySelectionController::class)->name('storefront.country.select');
 Route::get('/language/{locale}', LocaleController::class)->name('locale');
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
 Route::get('/robots.txt', [SeoController::class, 'robots'])->name('robots');
