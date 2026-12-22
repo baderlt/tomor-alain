@@ -13,6 +13,9 @@ use App\Http\Controllers\Admin\PasswordResetController as AdminPasswordResetCont
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\CartController;
+use App\Http\Controllers\MarketDeliveryController;
+use App\Http\Middleware\GuardDeliveryPreview;
+use App\Http\Middleware\RequireReviewedDelivery;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ContactController;
@@ -41,12 +44,15 @@ Route::post('/meta/products/{product}/view', MetaProductViewController::class)
     ->middleware('throttle:60,1')->name('meta.product-view');
 
 Route::get('/cart', [CartController::class, 'index'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.index');
+Route::post('/cart/estimate', [CartController::class, 'estimate'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.estimate');
 Route::post('/cart/{product}', [CartController::class, 'store'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.store');
 Route::patch('/cart/{key}', [CartController::class, 'update'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.update');
 Route::delete('/cart/{key}', [CartController::class, 'destroy'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.destroy');
 
+Route::post('/checkout/delivery/country', [MarketDeliveryController::class, 'country'])->middleware([PrepareStoreMarketPreview::class, GuardDeliveryPreview::class])->name('checkout.delivery.country');
+Route::post('/checkout/delivery/review', [MarketDeliveryController::class, 'review'])->middleware([PrepareStoreMarketPreview::class, GuardDeliveryPreview::class])->name('checkout.delivery.review');
 Route::get('/checkout', [CheckoutController::class, 'create'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('checkout.create');
-Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('throttle:checkout')->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('checkout.store');
+Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('throttle:checkout')->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class, RequireReviewedDelivery::class])->name('checkout.store');
 Route::get('/order/success/{token}', [CheckoutController::class, 'success'])->name('order.success');
 Route::get('/payments/myfatoorah/callback/{token}', [MyFatoorahController::class, 'callback'])->name('payments.myfatoorah.callback');
 Route::post('/payments/myfatoorah/webhook', [MyFatoorahController::class, 'webhook'])->middleware('throttle:120,1')->name('payments.myfatoorah.webhook');
@@ -62,7 +68,7 @@ Route::post('/payments/{provider}/retry/{token}', [BnplController::class, 'retry
 Route::get('/contact', [ContactController::class, 'create'])->middleware(ResolveStoreCountry::class)->name('contact.create');
 Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:contact')->name('contact.store');
 Route::get('/pages/{page}', [PageController::class, 'show'])->middleware(ResolveStoreCountry::class)->name('pages.show');
-Route::post('/storefront/country', StoreCountrySelectionController::class)->name('storefront.country.select');
+Route::post('/storefront/country', StoreCountrySelectionController::class)->middleware(GuardMarketPurchase::class)->name('storefront.country.select');
 Route::get('/language/{locale}', LocaleController::class)->name('locale');
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
 Route::get('/robots.txt', [SeoController::class, 'robots'])->name('robots');

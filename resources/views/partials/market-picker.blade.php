@@ -7,8 +7,9 @@
         <span aria-hidden="true">{{ $flags[$marketCode] ?? '◎' }}</span>
         <span class="market-name">{{ $marketCode ? __('admin.countries.'.$marketCode) : __('store-market.country') }}</span><span class="market-compact-code"><bdi>{{ $marketCode ?? '–' }}</bdi></span><bdi class="market-current-currency">{{ $marketCurrency ?? '–' }}</bdi><span class="market-chevron" aria-hidden="true">⌄</span>
     </summary>
-    <form method="POST" action="{{ route('storefront.country.select') }}" class="market-options" data-market-form data-error="{{ __('store-market.error') }}">
+    <form method="POST" action="{{ ($marketCartPreview ?? false) ? \App\Support\MarketLinks::route('storefront.country.select') : route('storefront.country.select') }}" class="market-options" data-market-form data-error="{{ __('store-market.error') }}">
         @csrf
+        @if(($marketCartPreview ?? false) && !empty($marketCartQuote['revision'])) @include('partials.market-cart-marker') @endif
         <strong>{{ __('store-market.choose') }}</strong>
         @foreach($marketChoices as $choice)
             @php($code = $choice['code'])

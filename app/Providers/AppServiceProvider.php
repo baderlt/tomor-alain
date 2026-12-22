@@ -6,6 +6,11 @@ use App\Models\Category;
 use App\Models\Setting;
 use App\Services\CartService;
 use App\Services\Storefront\MarketPreview;
+use App\Services\Storefront\MarketCart;
+use App\Http\Middleware\StartMarketSession;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Session\SessionManager;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use App\Services\MetaTracking;
 use App\Services\Payments\TabbyService;
 use App\Services\StorefrontPaymentMethods;
@@ -23,6 +28,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->singleton(StartSession::class, static fn ($app) => new StartMarketSession(
+            $app->make(SessionManager::class), static fn () => $app->make(CacheFactory::class)
+        ));
         $this->app->scoped(CartService::class);
         $this->app->scoped(MetaTracking::class);
     }
@@ -47,13 +55,17 @@ class AppServiceProvider extends ServiceProvider
 
             $market = MarketPreview::viewData($request);
             $view->with($market);
-            if ($view->name() === 'store.market-unavailable') {
+            if (($market['marketCartPreview'] ?? false) && $request->isMethod('GET')
+                && ! $request->expectsJson() && ! $request->routeIs('products.quick-view','search.suggestions')) {
+                app(MarketCart::class)->state($request, true);
+            }
+            if (in_array($view->name(), ['store.market-unavailable','store.market-checkout-summary','store.market-delivery-checkout'], true)) {
                 return; // Never reconcile, convert or clear an existing cart on a blocked-market screen.
             }
             if (! $request->attributes->has('storefront_data')) {
                 $restricted = $market !== [] && ! $market['marketCanBuy'];
-                $snapshot = $restricted ? ['items' => collect(), 'count' => 0, 'subtotal' => 0, 'shipping' => []]
-                    : app(CartService::class)->snapshot();
+                $snapshot = $market['marketCartQuote'] ?? ($restricted ? ['items' => collect(), 'count' => 0, 'subtotal' => 0, 'shipping' => []]
+                    : app(CartService::class)->snapshot());
                 $settings = Setting::allCached();
                 $locale = in_array(app()->getLocale(), ['ar', 'en', 'fr'], true) ? app()->getLocale() : 'en';
                 $announcement = trim((string) ($settings['announcement_text_'.$locale] ?? ''));

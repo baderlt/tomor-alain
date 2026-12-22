@@ -8,6 +8,9 @@ use App\Models\Order;
 use App\Models\PaymentMethod;
 use App\Models\Setting;
 use App\Services\AdminOrderNotificationDispatcher;
+use App\Services\Storefront\MarketCart;
+use App\Services\Storefront\MarketPreview;
+use App\Services\Storefront\MarketCheckout;
 use App\Services\CartService;
 use App\Services\MetaEventData;
 use App\Services\MetaTracking;
@@ -32,7 +35,19 @@ class CheckoutController extends Controller
 
     public function create(ShippingService $shipping): View|RedirectResponse
     {
-        $snapshot = $this->cart->snapshot(old('city'));
+        if (MarketCheckout::enabled()) {
+            return view('store.market-delivery-checkout', app(MarketCheckout::class)->data(request()));
+        }
+        if (MarketCart::enabled()) {
+            $cart = app(MarketCart::class);
+            $snapshot = $cart->state(request(), true);
+            if (request()->attributes->has('market_city_estimate') || ! MarketPreview::current(request())['can_buy']
+                || ! $cart->legacyCodMatches(request(), $snapshot)) {
+                return view('store.market-checkout-summary', MarketPreview::viewData(request()));
+            }
+        } else {
+            $snapshot = $this->cart->snapshot(old('city'));
+        }
         if ($snapshot['items']->isEmpty()) {
             return redirect()->route('cart.index')->withErrors(['cart' => __('store.empty_cart')]);
         }
@@ -94,16 +109,28 @@ class CheckoutController extends Controller
 
     public function store(CheckoutRequest $request, OrderService $orders, PaymentManager $payments): RedirectResponse
     {
+        if (MarketCart::enabled()) {
+            $cart = app(MarketCart::class);
+            $reviewed = $cart->state($request);
+            abort_unless($cart->legacyCodMatches($request, $reviewed), 409, __('store-market.cart_changed'));
+        }
         $preview = $request->attributes->has('market_preview_context');
         // A staging comparison must not charge a card or send a live provider request.
         abort_if($preview && $request->validated('payment_method') !== 'cod', 409, __('store.payment_unavailable'));
         $customer = $request->safe()->only(['phone', 'email', 'city', 'address', 'postal_code', 'note', 'payment_method', 'customer_name']);
         $customer['customer_name'] = in_array($customer['payment_method'], ['tabby', 'tamara'], true)
             ? trim($customer['customer_name']) : $this->checkoutCustomerName();
-        $order = $orders->create(
-            $customer,
-            $request->validated('idempotency_key'),
-        );
+        $key = $request->validated('idempotency_key');
+        $order = MarketCart::enabled()
+            ? $cart->createMatchingTestOrder($request, $reviewed, $orders, $customer, $key)
+            : $orders->create($customer, $key);
+        if (MarketCart::enabled()) {
+            $request->session()->increment('storefront.cart_version');
+            $request->session()->forget(['storefront.cart_city','storefront.cart_seen','storefront.delivery_has_draft','storefront.delivery_review']);
+            // The form request and the outer middleware hold different attribute bags.
+            $request->attributes->remove('market_cart_quote');
+            request()->attributes->remove('market_cart_quote');
+        }
         if ($preview) {
             abort_unless($order->payment_method === 'cod', 409, __('store.payment_unavailable'));
             session()->forget(['checkout.idempotency_key', 'checkout.customer_name']);

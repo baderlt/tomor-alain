@@ -1,11 +1,11 @@
-@props(['product', 'cartItems' => [], 'marketPreview' => false, 'offer' => null, 'marketCanBuy' => false])
+@props(['product', 'cartItems' => [], 'marketPreview' => false, 'offer' => null, 'marketCanBuy' => false, 'marketCartPreview' => false, 'marketCartCanEdit' => false, 'marketCode' => null, 'marketCartQuote' => []])
 @php
-    $canBuy = !$marketPreview || ($marketCanBuy && ($offer['available'] ?? false));
+    $canBuy = !$marketPreview || (($marketCartPreview ? $marketCartCanEdit : $marketCanBuy) && ($offer['available'] ?? false));
     $currency = $marketPreview ? ($offer['currency'] ?? null) : $storeSettings['currency'] ?? \App\Models\Setting::valueOf('currency', 'MAD');
     $hasDiscount = !$marketPreview && $product->promo_price && (float) $product->promo_price > 0 && (float) $product->promo_price < (float) $product->price;
     $quickAddVariant = !$marketPreview && $product->has_variants ? $product->quickAddVariant : null;
     $cartQuantity = (int) collect($cartItems)->sum(
-        fn (array $item) => $item['product']->is($product) ? $item['quantity'] : 0
+        fn (array $item) => ($item['product'] ?? null)?->is($product) ? $item['quantity'] : 0
     );
 @endphp
 
@@ -49,7 +49,7 @@
             @elseif($marketPreview ? ($offer['in_stock'] ?? false) : $product->in_stock)
                 <form method="POST" action="{{ \App\Support\MarketLinks::route('cart.store', $product) }}" data-cart-add>
                     @csrf
-                        @if($marketPreview)<input type="hidden" name="storefront_market" value="AE">@endif
+                        @include('partials.market-cart-marker')
                     <input type="hidden" name="quantity" value="1">
                     @if($marketPreview && ($offer['variant_id'] ?? null))<input type="hidden" name="variant_id" value="{{ $offer['variant_id'] }}">@elseif($quickAddVariant)<input type="hidden" name="variant_id" value="{{ $quickAddVariant->id }}">@endif
                     <button class="catalog-row-action" type="submit" aria-label="{{ __('store.add_to_cart') }}: {{ $product->localized('name') }}">

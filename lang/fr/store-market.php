@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'cart_repriced' => 'Votre panier a été recalculé. Vérifiez les prix et la livraison avant de continuer.',
+    'cart_changed' => 'Le panier ou le pays de livraison a changé. Actualisez et vérifiez le panier avant de réessayer.',
+    'cart_busy' => 'Une mise à jour du panier est en cours. Réessayez dans un instant.',
+    'cart_temporarily_unavailable' => 'Le panier est temporairement indisponible. Aucune demande n’a été envoyée.',
     'test_order_saved' => 'Commande de test enregistrée. Aucun paiement effectué et aucune notification envoyée.',
     'filters' => 'Trier et filtrer les prix',
     'sort' => 'Trier par',

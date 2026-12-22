@@ -23,4 +23,12 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['country_credentials', 'twilio_to']);
+        $exceptions->render(function (\Illuminate\Validation\ValidationException $e, Request $r) {
+            if ($r->routeIs('checkout.*') && \App\Services\Storefront\MarketCheckout::enabled()) {
+                // A final COD validation/stock change must not flash phone, address or coordinates into old input.
+                return response()->json(['code'=>'delivery_validation_failed','errors'=>$e->errors()],422,
+                    ['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer','X-Robots-Tag'=>'noindex, nofollow']);
+            }
+            return null;
+        });
     })->create();

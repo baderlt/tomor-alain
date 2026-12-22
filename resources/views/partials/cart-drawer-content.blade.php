@@ -1,3 +1,6 @@
+@if($marketCartPreview ?? false)
+    @include('partials.market-cart-content', ['surface' => 'drawer'])
+@else
 @php($currency = $storeSettings['currency'] ?? \App\Models\Setting::valueOf('currency', 'MAD'))
 @php($shipping = $shipping ?? app(\App\Services\ShippingService::class)->quote($subtotal))
 
@@ -63,4 +66,5 @@
         <a class="btn btn-wide" href="{{ \App\Support\MarketLinks::route('checkout.create') }}">{{ __('store.checkout') }} <x-store-icon name="arrow" size="18"/></a>
         <a class="drawer-view-cart" href="{{ \App\Support\MarketLinks::route('cart.index') }}">{{ __('store.view_cart') }}</a>
     </div>
+@endif
 @endif

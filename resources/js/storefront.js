@@ -39,9 +39,29 @@ const inMarketPreview = body.hasAttribute('data-market-code');
 const refreshMarketPage = () => {
     const destination = new URL(location.href);
     destination.searchParams.delete('country');
-    for (const key of ['price_min', 'price_max', 'min_price', 'max_price']) destination.searchParams.delete(key);
+    for (const key of ['price_min', 'price_max', 'min_price', 'max_price', 'city', 'city_country']) destination.searchParams.delete(key);
     if (location.href === destination.href) location.reload();
     else location.replace(destination.href);
+};
+const showStaleCart = () => {
+    const url = body.dataset.cartReviewUrl;
+    if (!url) return false;
+    let notice = document.querySelector('[data-cart-conflict]');
+    if (!notice) {
+        notice = document.createElement('div');
+        notice.dataset.cartConflict = '';
+        notice.className = 'market-cart-conflict';
+        notice.setAttribute('role', 'alert');
+        const copy = document.createElement('span');
+        copy.textContent = body.dataset.cartStaleText;
+        const review = document.createElement('a');
+        review.href = url;
+        review.textContent = body.dataset.cartReviewText;
+        notice.append(copy, review);
+        body.append(notice);
+    }
+    notice.querySelector('a')?.focus();
+    return true;
 };
 const matchesPageMarket = (response) => {
     if (!inMarketPreview || response.headers.get('X-Storefront-Market') === (body.dataset.marketCode || 'none')) return true;
@@ -49,6 +69,11 @@ const matchesPageMarket = (response) => {
     return false;
 };
 if (inMarketPreview) {
+    if (body.hasAttribute('data-cart-market')) document.addEventListener('submit', (event) => {
+        if (document.querySelector('[data-cart-conflict]') && event.target.querySelector('[name="cart_revision"]')) {
+            event.preventDefault(); event.stopImmediatePropagation(); showStaleCart();
+        }
+    }, true);
     window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     window.addEventListener('storage', (event) => {
         if (event.key === 'storefront-country-switch') refreshMarketPage();
@@ -74,19 +99,24 @@ marketPickers.forEach((picker) => {
             const response = await fetch(form.action, {
                 method: 'POST', headers: { Accept: 'application/json' }, credentials: 'same-origin', body: data,
             });
+            if (response.status === 409) {
+                const retry = await response.json().catch(() => ({}));
+                if (retry.code === 'market_cart_changed' && showStaleCart()) return;
+                throw new Error(retry.message || form.dataset.error);
+            }
             if (response.status !== 204) throw new Error('Selection not saved');
             try { localStorage.setItem('storefront-country-switch', String(Date.now())); } catch { /* Storage may be disabled. */ }
             const destination = new URL(window.location.href);
             destination.searchParams.delete('country');
             if (document.body.dataset.marketCode !== button.value) {
                 // Price bounds are monetary values; never reinterpret them in the new currency.
-                for (const key of ['price_min', 'price_max', 'min_price', 'max_price']) destination.searchParams.delete(key);
+                for (const key of ['price_min', 'price_max', 'min_price', 'max_price', 'city', 'city_country']) destination.searchParams.delete(key);
             }
             // Always reload, even when the selected URL or fragment is unchanged.
             if (destination.href === window.location.href) window.location.reload();
             else window.location.assign(destination.href);
-        } catch {
-            error.textContent = form.dataset.error;
+        } catch (problem) {
+            error.textContent = problem.message && problem.message !== 'Selection not saved' && !(problem instanceof TypeError) ? problem.message : form.dataset.error;
             error.hidden = false;
             button.focus();
         } finally {
@@ -820,9 +850,24 @@ const submitCartForm = async (form, submitter, confirmAfter = false, checkoutUrl
         });
         const contentType = response.headers.get('content-type') || '';
         const payload = contentType.includes('application/json') ? await response.json() : {};
+        if (response.status === 409 && payload.code === 'market_cart_changed' && showStaleCart()) return;
         if (!response.ok) {
             const message = Object.values(payload.errors || {}).flat()[0] || payload.message;
             throw new Error(message || body.dataset.cartError);
+        }
+        if (body.hasAttribute('data-cart-market')) {
+            if (response.headers.has('X-Storefront-Market') && !matchesPageMarket(response)) return;
+            // A cart or checkout page has line quantities bound to the old quote.
+            // Never promote those stale forms to a fresh revision.
+            if (form.closest('[data-cart-drawer]') && document.querySelector('[data-store-market-cart="page"], #checkout-order-form')) {
+                navigating = true;
+                window.location.reload();
+                return;
+            }
+            const revision = response.headers.get('X-Storefront-Cart-Revision') || payload.cart_revision || payload.revision;
+            if (!revision) { showStaleCart(); return; }
+            document.querySelectorAll('input[name="cart_revision"]').forEach((input) => { input.value = revision; });
+            if (payload.notice) showDrawerNotice(payload.notice);
         }
         restoreButton();
         updateCartUI(payload);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Storefront\StoreCountryContext;
+use App\Services\Storefront\MarketCart;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -21,8 +22,21 @@ final class StoreCountrySelectionController
                 : redirect()->route('home')->withErrors(['country' => $message]);
         } else {
             // Do not store source IP, inferred country, request headers, or precise location.
+            if (\App\Services\Storefront\MarketCheckout::enabled() && $request->session()->get(StoreCountryContext::SESSION_KEY) !== $code
+                && $request->session()->has('storefront.delivery_confirmed')
+                && ($request->session()->get('storefront.delivery_has_draft') || $request->session()->has('storefront.cart_city'))) {
+                return response()->json(['code'=>'delivery_country_confirmation_required','message'=>__('store-market.cart_changed')],409,
+                    ['Cache-Control'=>'private, no-store']);
+            }
+            if (MarketCart::enabled() && $request->session()->get(StoreCountryContext::SESSION_KEY) !== $code) {
+                app(MarketCart::class)->switchMarket($request);
+            }
             $request->session()->put(StoreCountryContext::SESSION_KEY, $code);
-            $response = $request->expectsJson() ? response()->noContent() : redirect()->route('home');
+            // Without JS, allow a return to our named cart only; never redirect to the supplied Referer.
+            $referer = $request->headers->get('referer');
+            $from = is_string($referer) ? explode('?', $referer, 2)[0] : null;
+            $to = MarketCart::enabled() && in_array($from, [route('cart.index'), route('checkout.create')], true) ? 'cart.index' : 'home';
+            $response = $request->expectsJson() ? response()->noContent() : redirect()->route($to);
         }
 
         $response->headers->set('Cache-Control', 'private, no-store');

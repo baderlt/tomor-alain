@@ -48,7 +48,7 @@
                 </header>
                 <div class="catalog-best-grid">
                     @foreach($bestSellers as $bestSeller)
-                        <x-catalog-best-seller-card :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :offer="$marketOffers[$bestSeller->id] ?? null" :product="$bestSeller" :eager="$loop->first" :cart-items="$cartItems"/>
+                        <x-catalog-best-seller-card :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :market-cart-preview="$marketCartPreview ?? false" :market-cart-can-edit="$marketCartCanEdit ?? false" :market-code="$marketCode ?? null" :market-cart-quote="$marketCartQuote ?? []" :offer="$marketOffers[$bestSeller->id] ?? null" :product="$bestSeller" :eager="$loop->first" :cart-items="$cartItems"/>
                     @endforeach
                 </div>
             </section>
@@ -66,7 +66,7 @@
                         </div>
                         <span>{{ __('store.product_count', ['count' => $section['products']->count()]) }}</span>
                     </header>
-                    <div class="catalog-product-list">@foreach($section['products'] as $product)<x-catalog-product-row :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :offer="$marketOffers[$product->id] ?? null" :product="$product" :cart-items="$cartItems"/>@endforeach</div>
+                    <div class="catalog-product-list">@foreach($section['products'] as $product)<x-catalog-product-row :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :market-cart-preview="$marketCartPreview ?? false" :market-cart-can-edit="$marketCartCanEdit ?? false" :market-code="$marketCode ?? null" :market-cart-quote="$marketCartQuote ?? []" :offer="$marketOffers[$product->id] ?? null" :product="$product" :cart-items="$cartItems"/>@endforeach</div>
                 </section>
             @empty
                 <div class="modern-empty-state"><span><x-store-icon name="search" size="30"/></span><h2>{{ __('store.no_products') }}</h2></div>
@@ -86,7 +86,7 @@
         @if($products->isEmpty())
             <div class="modern-empty-state"><span><x-store-icon name="search" size="30"/></span><h2>{{ __('store.no_products') }}</h2><a class="btn" href="{{ \App\Support\MarketLinks::route('products.index') }}">{{ __('store.all_categories') }}</a></div>
         @else
-            <div class="catalog-product-list">@foreach($products as $product)<x-catalog-product-row :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :offer="$marketOffers[$product->id] ?? null" :product="$product" :cart-items="$cartItems"/>@endforeach</div>
+            <div class="catalog-product-list">@foreach($products as $product)<x-catalog-product-row :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :market-cart-preview="$marketCartPreview ?? false" :market-cart-can-edit="$marketCartCanEdit ?? false" :market-code="$marketCode ?? null" :market-cart-quote="$marketCartQuote ?? []" :offer="$marketOffers[$product->id] ?? null" :product="$product" :cart-items="$cartItems"/>@endforeach</div>
             <div class="modern-pagination">{{ $products->links() }}</div>
         @endif
         </section>

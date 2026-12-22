@@ -10,6 +10,7 @@
 @php($manualAddressMode = old('city') && old('city') !== __('store.map_city'))
 @php($selectedPaymentFee = $paymentFees[$selectedPaymentMethod] ?? 0)
 <section class="section container checkout-layout"
+    @unless($marketCartPreview ?? false)
     data-shipping-calculator
     data-subtotal="{{ $subtotal }}"
     data-current-total="{{ number_format($subtotal + $shipping['fee'] + $selectedPaymentFee, 2, '.', '') }}"
@@ -22,9 +23,10 @@
     data-message-city="{{ __('store.free_shipping_city') }}"
     data-message-threshold="{{ __('store.free_shipping_threshold_reached') }}"
     data-message-remaining="{{ __('store.free_shipping_remaining', ['amount' => ':amount']) }}"
-    data-free-label="{{ __('store.free_shipping') }}">
+    data-free-label="{{ __('store.free_shipping') }}"
+    @endunless>
     <form class="checkout-form" id="checkout-order-form" method="POST" action="{{ \App\Support\MarketLinks::route('checkout.store') }}" data-safe-submit>
-        @csrf @if(($marketPreview ?? false) && ($marketCanBuy ?? false))<input type="hidden" name="storefront_market" value="AE">@endif
+        @csrf @include('partials.market-cart-marker')
         <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
         <input type="hidden" name="customer_name" value="{{ filled(old('customer_name')) ? old('customer_name') : $checkoutCustomerName }}">
         <span class="section-kicker">{{ __('store.secure_order') }}</span>
@@ -190,9 +192,12 @@
                         @endif
                     </span>
                     <span class="summary-item-copy">{{ $item['product']->localized('name') }} @if($item['variant']) — {{ $item['variant']->localized('name') }} @endif × {{ $item['quantity'] }}</span>
-                    <strong>{{ number_format($item['total'], 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}</strong>
+                    <strong>@if($marketCartPreview ?? false)<bdi>{{ $item['total'] }} {{ $marketCartQuote['currency'] }}</bdi>@else{{ number_format($item['total'], 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}@endif</strong>
                 </div>
             @endforeach
+            @if($marketCartPreview ?? false)
+                @include('partials.market-cart-totals', ['quote' => $marketCartQuote])
+            @else
             <div><span>{{ __('store.shipping') }}</span><strong data-shipping-amount>{{ $shipping['is_free'] ? __('store.free_shipping') : number_format($shipping['fee'], 2).' '.($storeSettings['currency'] ?? 'MAD') }}</strong></div>
             @foreach(['tabby', 'tamara'] as $provider)
                 @if($paymentFees[$provider] > 0)<div data-payment-fee-row="{{ $provider }}" @if($selectedPaymentMethod !== $provider) hidden @endif><span>{{ __('store.payment_fee_label', ['provider' => __('store.payment_methods.'.$provider.'.name'), 'percentage' => number_format($paymentFeePercentages[$provider], 2)]) }}</span><strong>{{ number_format($paymentFees[$provider], 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}</strong></div>@endif
@@ -203,10 +208,11 @@
                 @endif
             </p>
             <div class="order-total"><span>{{ __('store.total') }}</span><strong data-checkout-total>{{ number_format($subtotal + $shipping['fee'] + $selectedPaymentFee, 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}</strong></div>
+            @endif
             <p class="summary-security"><x-store-icon name="shield" size="17"/> {{ __('store.secure_order_text') }}</p>
         </aside>
         <div class="checkout-submit-bar">
-            <span><small>{{ __('store.total') }}</small><strong data-checkout-total>{{ number_format($subtotal + $shipping['fee'] + $selectedPaymentFee, 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}</strong></span>
+            <span><small>{{ __('store.total') }}</small><strong data-checkout-total>@if($marketCartPreview ?? false)<bdi>{{ $marketCartQuote['total'] }} {{ $marketCartQuote['currency'] }}</bdi>@else{{ number_format($subtotal + $shipping['fee'] + $selectedPaymentFee, 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}@endif</strong></span>
             <button class="btn" type="submit" form="checkout-order-form" data-submit-label="{{ __('store.place_order') }}" data-loading-label="{{ __('store.processing_order') }}">{{ __('store.place_order') }} <x-store-icon name="arrow" size="18"/></button>
         </div>
     </div>

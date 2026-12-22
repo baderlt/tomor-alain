@@ -107,7 +107,7 @@
             <div><span class="section-kicker">{{ __('store.selected_for_you') }}</span><h2>{{ __('store.best_sellers') }}</h2></div>
             <a href="{{ \App\Support\MarketLinks::route('products.index') }}">{{ __('store.products') }} <x-store-icon name="arrow" size="17"/></a>
         </header>
-        <div class="modern-product-grid">@foreach($featuredProducts as $product)<x-product-card :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :offer="$marketOffers[$product->id] ?? null" :product="$product" :cart-items="$cartItems"/>@endforeach</div>
+        <div class="modern-product-grid">@foreach($featuredProducts as $product)<x-product-card :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :market-cart-preview="$marketCartPreview ?? false" :market-cart-can-edit="$marketCartCanEdit ?? false" :market-code="$marketCode ?? null" :market-cart-quote="$marketCartQuote ?? []" :offer="$marketOffers[$product->id] ?? null" :product="$product" :cart-items="$cartItems"/>@endforeach</div>
     </div>
 </section>
 @endif
@@ -154,7 +154,7 @@
             <div><span class="section-kicker">{{ __('store.new_collection') }}</span><h2>{{ $latestSection->localized('title') ?: __('store.latest') }}</h2></div>
             <a href="{{ \App\Support\MarketLinks::route('products.index', ['sort' => 'newest']) }}">{{ __('store.products') }} <x-store-icon name="arrow" size="17"/></a>
         </header>
-        <div class="modern-product-grid">@foreach($latestProducts as $product)<x-product-card :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :offer="$marketOffers[$product->id] ?? null" :product="$product" :cart-items="$cartItems"/>@endforeach</div>
+        <div class="modern-product-grid">@foreach($latestProducts as $product)<x-product-card :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :market-cart-preview="$marketCartPreview ?? false" :market-cart-can-edit="$marketCartCanEdit ?? false" :market-code="$marketCode ?? null" :market-cart-quote="$marketCartQuote ?? []" :offer="$marketOffers[$product->id] ?? null" :product="$product" :cart-items="$cartItems"/>@endforeach</div>
     </div>
 </section>
 @endif

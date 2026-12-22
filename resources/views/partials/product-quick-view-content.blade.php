@@ -4,7 +4,7 @@
     $marketPreview = $marketPreview ?? false;
     $offer = $marketOffers[$product->id] ?? [];
     $hasMarketPrice = (bool) ($offer['available'] ?? false);
-    $canSubmit = ! $marketPreview || (($marketCanBuy ?? false) && $hasMarketPrice && ($offer['in_stock'] ?? false));
+    $canSubmit = ! $marketPreview || ((($marketCartPreview ?? false) ? ($marketCartCanEdit ?? false) : ($marketCanBuy ?? false)) && $hasMarketPrice && ($offer['in_stock'] ?? false));
     if ($marketPreview) {
         $currency = $offer['currency'] ?? null;
         $firstId = $offer['display_variant_id'] ?? $offer['variant_id'] ?? null;
@@ -99,7 +99,7 @@
         @if($canSubmit)
         <form method="POST" action="{{ \App\Support\MarketLinks::route('cart.store', $product) }}" class="quick-view-form" data-cart-add>
             @csrf
-            @if($marketPreview)<input type="hidden" name="storefront_market" value="AE">@endif
+            @include('partials.market-cart-marker')
         @else
         <div class="quick-view-form" data-market-browse-only>
         @endif
@@ -168,13 +168,13 @@
                     <label><span class="sr-only">{{ __('store.quantity') }}</span><input type="number" name="quantity" value="1" min="1" max="100" inputmode="numeric"></label>
                     <button type="button" data-quantity-increase aria-label="{{ __('store.increase_quantity') }}"><x-store-icon name="plus" size="18" /></button>
                 </div>
-                <button class="btn quick-view-add" type="submit" data-purchase-button @disabled(! $product->in_stock || ($product->has_variants && ! $initialVariant))>
+                <button class="btn quick-view-add" type="submit" data-purchase-button @disabled(! ($marketPreview ? ($offer['in_stock'] ?? false) : $product->in_stock) || ($product->has_variants && ! $initialVariant))>
                     <x-store-icon name="cart" size="19" />
                     <span>{{ __('store.add_to_cart') }}</span>
                 </button>
             </div>
             @else
-                <small class="market-preview-note">{{ __('store-market.preview_note') }}</small>
+                <small class="market-preview-note">{{ ($marketCartPreview ?? false) ? ((!($marketCartCanEdit ?? false)) ? __('store-cart-market.choose_before_add') : (($offer['available'] ?? false) ? __('store.out_of_stock') : __('store-market.unavailable'))) : __('store-market.preview_note') }}</small>
             @endif
         @if($canSubmit)</form>@else</div>@endif
 

@@ -9,7 +9,7 @@
     $marketPreview = $marketPreview ?? false;
     $offer = $marketOffers[$product->id] ?? [];
     $hasMarketPrice = (bool) ($offer['available'] ?? false);
-    $canSubmit = ! $marketPreview || (($marketCanBuy ?? false) && $hasMarketPrice && ($offer['in_stock'] ?? false));
+    $canSubmit = ! $marketPreview || ((($marketCartPreview ?? false) ? ($marketCartCanEdit ?? false) : ($marketCanBuy ?? false)) && $hasMarketPrice && ($offer['in_stock'] ?? false));
     if ($marketPreview) {
         $currency = $offer['currency'] ?? null;
         $firstId = $offer['display_variant_id'] ?? $offer['variant_id'] ?? null;
@@ -174,7 +174,7 @@
         @if($canSubmit)
         <form method="POST" action="{{ \App\Support\MarketLinks::route('cart.store', $product) }}" class="modern-add-form" data-cart-add>
             @csrf
-            @if($marketPreview)<input type="hidden" name="storefront_market" value="AE">@endif
+            @include('partials.market-cart-marker')
         @else
         <div class="modern-add-form" data-market-browse-only>
         @endif
@@ -228,15 +228,17 @@
             <div class="detail-buy-row">
                 <label class="detail-quantity" for="quantity"><span>{{ __('store.quantity') }}</span><input id="quantity" type="number" name="quantity" value="1" min="1" max="100"></label>
                 <div class="detail-purchase-actions">
-                    <button class="btn btn-wide" data-add-cart-button data-purchase-button data-loading-label="{{ __('store.adding_to_cart') }}" @disabled(! $product->in_stock || ($product->has_variants && ! $initialVariant))><x-store-icon name="cart" size="19"/> {{ __('store.add_to_cart') }}</button>
-                    <button class="btn btn-wide buy-now-button" name="buy_now" value="1" data-buy-now data-purchase-button data-loading-label="{{ __('store.opening_checkout') }}" data-checkout-url="{{ \App\Support\MarketLinks::route('checkout.create') }}" @disabled(! $product->in_stock || ($product->has_variants && ! $initialVariant))>
+                    <button class="btn btn-wide" data-add-cart-button data-purchase-button data-loading-label="{{ __('store.adding_to_cart') }}" @disabled(! ($marketPreview ? ($offer['in_stock'] ?? false) : $product->in_stock) || ($product->has_variants && ! $initialVariant))><x-store-icon name="cart" size="19"/> {{ __('store.add_to_cart') }}</button>
+                    @if(!($marketCartPreview ?? false) || (($marketCanBuy ?? false) && ($marketCartQuote['available'] ?? false)))
+                    <button class="btn btn-wide buy-now-button" name="buy_now" value="1" data-buy-now data-purchase-button data-loading-label="{{ __('store.opening_checkout') }}" data-checkout-url="{{ \App\Support\MarketLinks::route('checkout.create') }}" @disabled(! ($marketPreview ? ($offer['in_stock'] ?? false) : $product->in_stock) || ($product->has_variants && ! $initialVariant))>
                         <span class="buy-now-pulse" aria-hidden="true"></span>
                         <x-store-icon name="arrow" size="19"/> {{ __('store.buy_now') }}
                     </button>
+                    @endif
                 </div>
             </div>
             @else
-                <small class="market-preview-note">{{ __('store-market.preview_note') }}</small>
+                <small class="market-preview-note">{{ ($marketCartPreview ?? false) ? ((!($marketCartCanEdit ?? false)) ? __('store-cart-market.choose_before_add') : (($offer['available'] ?? false) ? __('store.out_of_stock') : __('store-market.unavailable'))) : __('store-market.preview_note') }}</small>
             @endif
         @if($canSubmit)</form>@else</div>@endif
 
@@ -270,7 +272,7 @@
 <section class="home-section related-section">
     <div class="container">
         <header class="modern-section-heading"><div><span class="section-kicker">{{ __('store.selected_for_you') }}</span><h2>{{ __('store.related_products') }}</h2></div></header>
-        <div class="modern-product-grid">@foreach($related as $item)<x-product-card :product="$item" :cart-items="$cartItems" :market-preview="$marketPreview" :market-can-buy="$marketCanBuy ?? false" :offer="$marketOffers[$item->id] ?? null"/>@endforeach</div>
+        <div class="modern-product-grid">@foreach($related as $item)<x-product-card :product="$item" :cart-items="$cartItems" :market-preview="$marketPreview" :market-can-buy="$marketCanBuy ?? false" :market-cart-preview="$marketCartPreview ?? false" :market-cart-can-edit="$marketCartCanEdit ?? false" :market-code="$marketCode ?? null" :market-cart-quote="$marketCartQuote ?? []" :offer="$marketOffers[$item->id] ?? null"/>@endforeach</div>
     </div>
 </section>
 @endif

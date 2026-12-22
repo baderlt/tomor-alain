@@ -10,7 +10,9 @@
 
 <section class="cart-page-section">
     <div class="container">
-        @if($items->isEmpty())
+        @if($marketCartPreview ?? false)
+            @include('partials.market-cart-content', ['surface' => 'page'])
+        @elseif($items->isEmpty())
             <div class="modern-empty-state">
                 <span><x-store-icon name="cart" size="34"/></span>
                 <h2>{{ __('store.empty_cart') }}</h2>

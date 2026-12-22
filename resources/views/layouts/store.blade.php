@@ -5,6 +5,9 @@
         $preview = $marketPreview ?? false;
         $canBuy = !$preview || ($marketCanBuy ?? false);
         $showPicker = $preview && !empty($marketChoices);
+        $cartMarket = $marketCartPreview ?? false;
+        $showCart = $canBuy || $cartMarket;
+        $marketHeaderSubtotal = isset($marketCartQuote['subtotal'], $marketCartQuote['currency']) ? $marketCartQuote['subtotal'].' '.$marketCartQuote['currency'] : __('store-cart-market.unknown_total');
         $siteName = $storeSettings['store_name'] ?? config('app.name');
         $metaTitle = trim(($title ?? $storeSettings['default_meta_title'] ?? $siteName).'');
         $metaDescription = $description ?? $storeSettings['default_meta_description'] ?? '';
@@ -54,7 +57,7 @@
     @stack('head')
     @if(!$preview) @include('partials.meta-pixel') @endif
 </head>
-<body class="storefront @yield('body_class')" @if($preview) data-market-code="{{ $marketCode }}" @endif data-product-fallback-image="{{ asset('images/product-fallback.svg') }}" data-cart-error="{{ __('store.cart_request_failed') }}" data-loading-label="{{ __('store.working') }}">
+<body class="storefront @yield('body_class')" @if($cartMarket) data-cart-market data-cart-review-url="{{ route('cart.index') }}" data-cart-stale-text="{{ __('store-cart-market.stale') }}" data-cart-review-text="{{ __('store-cart-market.review_cart') }}" @endif @if($preview) data-market-code="{{ $marketCode }}" @endif data-product-fallback-image="{{ asset('images/product-fallback.svg') }}" data-cart-error="{{ __('store.cart_request_failed') }}" data-loading-label="{{ __('store.working') }}">
     <a class="skip-link" href="#main-content">{{ __('store.skip_to_content') }}</a>
     @if(!$preview && app(\App\Services\MetaTracking::class)->enabled())
         <noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id={{ config('meta.pixel_id') }}&amp;ev=PageView&amp;noscript=1"></noscript>
@@ -62,7 +65,7 @@
 
     <div class="announcement-bar">
         <div class="container announcement-inner">
-            <p><x-store-icon name="truck" size="17"/> {{ $announcementText }}</p>
+            <p><x-store-icon name="truck" size="17"/> {{ ($cartMarket && $marketCode && $marketCode !== 'AE') ? __('store-cart-market.country_line', ['market' => __('admin.countries.'.$marketCode)]) : $announcementText }}</p>
             <div>
                 @if(! empty($storeSettings['phone']))<a class="store-phone-link" dir="ltr" href="tel:{{ $storeSettings['phone'] }}"><bdi dir="ltr">{{ $storeSettings['phone'] }}</bdi></a>@endif
                 <span aria-hidden="true">•</span>
@@ -105,10 +108,10 @@
                 <button class="header-icon mobile-search-toggle" type="button" data-mobile-search-toggle aria-expanded="false" aria-controls="mobile-header-search" aria-label="{{ __('store.search') }}">
                     <x-store-icon name="search" size="20"/>
                 </button>
-                @if($canBuy)
+                @if($showCart)
             <button class="header-cart-button" type="button" data-cart-open aria-controls="cart-drawer" aria-expanded="false">
                     <span class="header-cart-icon"><x-store-icon name="cart"/><b data-cart-count>{{ $cartCount }}</b></span>
-                    <span class="header-cart-copy"><small>{{ __('store.your_cart') }}</small><strong>{{ number_format($cartSubtotal, 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}</strong></span>
+                    <span class="header-cart-copy"><small>{{ __('store.your_cart') }}</small><strong>@if($cartMarket)<bdi>{{ $marketHeaderSubtotal }}</bdi>@else{{ number_format($cartSubtotal, 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}@endif</strong></span>
                 </button>
             @endif
         </div>
@@ -161,7 +164,10 @@
     @if(session('success'))<div class="store-toast success container" role="status"><x-store-icon name="check" size="18"/> {{ session('success') }}</div>@endif
     @if($errors->any())<div class="store-toast error container" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
-    @if($preview && !$canBuy)
+    @if($cartMarket && !empty($marketCartNotice))<p class="market-preview-notice" data-market-cart-notice role="status">{{ $marketCartNotice }}</p>@endif
+    @if($cartMarket && !($marketCartCanEdit ?? false))
+        <p class="market-preview-notice" role="note">{{ __('store-cart-market.choose_before_add') }}</p>
+    @elseif(!$cartMarket && $preview && !$canBuy)
 <div class="market-preview-notice" role="note">{{ __('store-market.preview_note') }}</div>
 @endif
 <main id="main-content">@yield('content')</main>
@@ -236,17 +242,17 @@
         </section>
     </div>
 
-    @if($canBuy)
-@include('partials.payment-method-info-modal')
+    @if(!$preview) @include('partials.payment-method-info-modal') @endif
 
+    @if($showCart)
     @include('partials.cart-drawer')
 @endif
 
-    @if(!$preview && !request()->routeIs('checkout.*'))
+    @if((!$preview || $cartMarket) && !request()->routeIs('checkout.*'))
     <button class="mobile-cart-bar" type="button" data-cart-open data-mobile-cart data-default-label="{{ __('store.view_cart') }}" @if($cartCount < 1) hidden @endif>
             <span><x-store-icon name="cart"/><b data-cart-count>{{ $cartCount }}</b></span>
             <strong data-mobile-cart-label role="status" aria-live="polite">{{ __('store.view_cart') }}</strong>
-            <span data-cart-subtotal>{{ number_format($cartSubtotal, 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}</span>
+            <span data-cart-subtotal>@if($cartMarket)<bdi>{{ $marketHeaderSubtotal }}</bdi>@else{{ number_format($cartSubtotal, 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}@endif</span>
         </button>
 @endif
 

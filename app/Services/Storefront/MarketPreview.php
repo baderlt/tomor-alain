@@ -21,8 +21,13 @@ final class MarketPreview
             return $request->attributes->get('market_preview_context');
         }
         // Public projection only. Do not load encrypted payment or notification data.
-        $markets = Country::query()->active()->whereIn('code', array_keys(Country::PAYMENT_REGIONS))
-            ->get(['code', 'currency', 'exchange_rate', 'is_active'])->keyBy('code');
+        $query = Country::query()->active()->whereIn('code', array_keys(Country::PAYMENT_REGIONS))
+            ->select(['code', 'currency', 'exchange_rate', 'is_active']);
+        if (MarketCart::enabled()) {
+            $query->addSelect(['shipping_fee', 'free_shipping_threshold', 'free_shipping_cities'])
+                ->selectRaw('CASE WHEN checkout_settings IS NULL THEN 0 ELSE 1 END AS has_country_settings');
+        }
+        $markets = $query->get()->keyBy('code');
         $resolution = app(StoreCountryContext::class)->fromActive($request, $markets->keys()->all());
         $country = $markets->get($resolution['code']);
         $code = $country?->code;
@@ -49,9 +54,10 @@ final class MarketPreview
             return [];
         }
 
-        return ['marketPreview' => true, 'marketCode' => $market['code'], 'marketCurrency' => $market['currency'],
+        return ['marketPreview' => true, 'marketCheckoutPreview'=>MarketCheckout::enabled(), 'marketCode' => $market['code'], 'marketCurrency' => $market['currency'],
             'marketCanBuy' => $market['can_buy'], 'marketChoices' => $market['choices'],
-            'marketOffers' => $request->attributes->get('market_offers', [])];
+            'marketOffers' => $request->attributes->get('market_offers', [])]
+            + (MarketCart::enabled() ? app(MarketCart::class)->viewData($request) : []);
     }
 
     public static function offers(iterable $products): array

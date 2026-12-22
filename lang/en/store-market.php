@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'cart_repriced' => 'Your basket has been recalculated. Review the prices and delivery before continuing.',
+    'cart_changed' => 'Your cart or delivery country changed. Reload and review it before trying again.',
+    'cart_busy' => 'Another cart update is in progress. Try again shortly.',
+    'cart_temporarily_unavailable' => 'The cart is temporarily unavailable. Nothing was submitted.',
     'test_order_saved' => 'Test order recorded. No payment or notification was sent.',
     'filters' => 'Price filters',
     'sort' => 'Sort by',

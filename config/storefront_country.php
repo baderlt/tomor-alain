@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'checkout_preview' => env('STORE_MARKET_CHECKOUT_PREVIEW', false),
+    'cart_preview' => env('STORE_MARKET_CART_PREVIEW', false),
     'catalog_preview' => env('STORE_MARKET_CATALOG_PREVIEW', false),
     // Empty by default. Only direct peers authenticated at the origin may be trusted.
     // Off unless the deployment explicitly selects a verified address source

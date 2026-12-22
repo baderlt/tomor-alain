@@ -1,9 +1,9 @@
-@props(['product', 'cartItems' => [], 'marketPreview' => false, 'offer' => null, 'marketCanBuy' => false])
+@props(['product', 'cartItems' => [], 'marketPreview' => false, 'offer' => null, 'marketCanBuy' => false, 'marketCartPreview' => false, 'marketCartCanEdit' => false, 'marketCode' => null, 'marketCartQuote' => []])
 @php
-    $canBuy = !$marketPreview || ($marketCanBuy && ($offer['available'] ?? false));
+    $canBuy = !$marketPreview || (($marketCartPreview ? $marketCartCanEdit : $marketCanBuy) && ($offer['available'] ?? false));
     $currency = $marketPreview ? ($offer['currency'] ?? null) : \App\Models\Setting::valueOf('currency', 'MAD');
     $cartQuantity = (int) collect($cartItems)->sum(
-        fn (array $item) => $item['product']->is($product) ? $item['quantity'] : 0
+        fn (array $item) => ($item['product'] ?? null)?->is($product) ? $item['quantity'] : 0
     );
 @endphp
 
@@ -42,7 +42,7 @@
                 @else
                     <form method="POST" action="{{ \App\Support\MarketLinks::route('cart.store', $product) }}" data-cart-add>
                         @csrf
-                        @if($marketPreview)<input type="hidden" name="storefront_market" value="AE">@endif
+                        @include('partials.market-cart-marker')
                         <input type="hidden" name="quantity" value="1">
                         <button class="product-action" type="submit" data-loading-label="{{ __('store.adding_to_cart') }}">
                             <x-store-icon name="cart" size="17"/> {{ __('store.add_to_cart') }}
