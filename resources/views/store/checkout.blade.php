@@ -23,8 +23,8 @@
     data-message-threshold="{{ __('store.free_shipping_threshold_reached') }}"
     data-message-remaining="{{ __('store.free_shipping_remaining', ['amount' => ':amount']) }}"
     data-free-label="{{ __('store.free_shipping') }}">
-    <form class="checkout-form" id="checkout-order-form" method="POST" action="{{ route('checkout.store') }}" data-safe-submit>
-        @csrf
+    <form class="checkout-form" id="checkout-order-form" method="POST" action="{{ \App\Support\MarketLinks::route('checkout.store') }}" data-safe-submit>
+        @csrf @if(($marketPreview ?? false) && ($marketCanBuy ?? false))<input type="hidden" name="storefront_market" value="AE">@endif
         <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
         <input type="hidden" name="customer_name" value="{{ filled(old('customer_name')) ? old('customer_name') : $checkoutCustomerName }}">
         <span class="section-kicker">{{ __('store.secure_order') }}</span>
@@ -170,7 +170,7 @@
                     <div><small>{{ __('store.bnpl_required_total') }}</small><strong data-bnpl-required-total></strong></div>
                 </div>
                 <p class="checkout-minimum-remaining" data-bnpl-remaining></p>
-                <a class="btn checkout-minimum-shop" href="{{ route('products.index') }}"><x-store-icon name="plus" size="19" />{{ __('store.bnpl_add_products') }}</a>
+                <a class="btn checkout-minimum-shop" href="{{ \App\Support\MarketLinks::route('products.index') }}"><x-store-icon name="plus" size="19" />{{ __('store.bnpl_add_products') }}</a>
                 <button class="checkout-minimum-back" type="button" data-bnpl-minimum-close>{{ __('store.bnpl_back_to_checkout') }}</button>
             </section>
         </div>

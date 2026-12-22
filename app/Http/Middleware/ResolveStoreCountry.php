@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\Storefront\StoreCountryContext;
+use App\Services\Storefront\MarketPreview;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -16,6 +17,9 @@ final class ResolveStoreCountry
             return $next($request);
         }
 
+        if (MarketPreview::enabled()) {
+            return app(PrepareStoreMarketPreview::class)->handle($request, $next);
+        }
         $context = app(StoreCountryContext::class)->resolve($request);
         $request->attributes->set('storefront_country', $context['code']);
         $request->attributes->set('storefront_country_source', $context['source']);

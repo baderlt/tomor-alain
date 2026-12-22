@@ -19,6 +19,12 @@ class Product extends Model
 
     protected static function booted(): void
     {
+        // Eloquent's instance increment/decrement fires 'updated', but not 'saved'.
+        static::updated(static function (self $product) {
+            if ($product->wasChanged('stock')) {
+                StorefrontCache::previewCatalogChanged();
+            }
+        });
         static::saved(function () {
             StorefrontCache::flushHome();
             StorefrontCache::flushBestSellers();

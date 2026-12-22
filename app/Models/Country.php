@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\StorefrontCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -20,6 +21,16 @@ class Country extends Model
     protected $fillable = ['is_active', 'shipping_fee', 'free_shipping_threshold', 'free_shipping_cities', 'exchange_rate'];
 
     protected $hidden = ['checkout_settings'];
+
+    protected static function booted(): void
+    {
+        static::saved(static function (self $country) {
+            if ($country->wasRecentlyCreated || $country->wasChanged(['currency', 'exchange_rate', 'is_active'])) {
+                StorefrontCache::previewMarketChanged($country->code);
+            }
+        });
+        static::deleted(static fn (self $country) => StorefrontCache::previewMarketChanged($country->code));
+    }
 
     protected function casts(): array
     {

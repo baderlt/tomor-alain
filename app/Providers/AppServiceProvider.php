@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Category;
 use App\Models\Setting;
 use App\Services\CartService;
+use App\Services\Storefront\MarketPreview;
 use App\Services\MetaTracking;
 use App\Services\Payments\TabbyService;
 use App\Services\StorefrontPaymentMethods;
@@ -44,14 +45,21 @@ class AppServiceProvider extends ServiceProvider
         View::composer(['layouts.store', 'store.*', 'partials.cart-drawer-content'], function ($view) {
             $request = request();
 
+            $market = MarketPreview::viewData($request);
+            $view->with($market);
+            if ($view->name() === 'store.market-unavailable') {
+                return; // Never reconcile, convert or clear an existing cart on a blocked-market screen.
+            }
             if (! $request->attributes->has('storefront_data')) {
-                $cart = app(CartService::class);
-                $snapshot = $cart->snapshot();
+                $restricted = $market !== [] && ! $market['marketCanBuy'];
+                $snapshot = $restricted ? ['items' => collect(), 'count' => 0, 'subtotal' => 0, 'shipping' => []]
+                    : app(CartService::class)->snapshot();
                 $settings = Setting::allCached();
                 $locale = in_array(app()->getLocale(), ['ar', 'en', 'fr'], true) ? app()->getLocale() : 'en';
                 $announcement = trim((string) ($settings['announcement_text_'.$locale] ?? ''));
                 $paymentInfo = app(StorefrontPaymentMethods::class);
-                $activePaymentMethods = $paymentInfo->active();
+                $activePaymentMethods = $market === [] ? $paymentInfo->active()
+                    : ($restricted ? collect() : $paymentInfo->active()->where('code', 'cod')->values());
                 $request->attributes->set('storefront_data', [
                     'storeSettings' => $settings,
                     'announcementText' => $announcement !== '' ? $announcement : __('store.delivery_message'),
@@ -60,7 +68,7 @@ class AppServiceProvider extends ServiceProvider
                     'cartSubtotal' => $snapshot['subtotal'],
                     'cartCount' => $snapshot['count'],
                     'shippingQuote' => $snapshot['shipping'],
-                    'tabbySnippet' => Setting::currencyCode() === 'AED' ? app(TabbyService::class)->snippetConfiguration() : null,
+                    'tabbySnippet' => $market === [] && Setting::currencyCode() === 'AED' ? app(TabbyService::class)->snippetConfiguration() : null,
                     'storefrontPaymentMethods' => $activePaymentMethods,
                     'storefrontHomePaymentMethods' => $request->routeIs('home') ? $paymentInfo->home($activePaymentMethods) : collect(),
                 ]);

@@ -32,6 +32,82 @@ let quickViewRequest = null;
 let quickViewPrefetchTimer = null;
 const quickViewCache = new Map();
 
+// Market selection is explicit: background requests and query hints never change the session.
+const marketPickers = [...document.querySelectorAll('[data-market-picker]')];
+let marketSaving = false;
+const inMarketPreview = body.hasAttribute('data-market-code');
+const refreshMarketPage = () => {
+    const destination = new URL(location.href);
+    destination.searchParams.delete('country');
+    for (const key of ['price_min', 'price_max', 'min_price', 'max_price']) destination.searchParams.delete(key);
+    if (location.href === destination.href) location.reload();
+    else location.replace(destination.href);
+};
+const matchesPageMarket = (response) => {
+    if (!inMarketPreview || response.headers.get('X-Storefront-Market') === (body.dataset.marketCode || 'none')) return true;
+    refreshMarketPage();
+    return false;
+};
+if (inMarketPreview) {
+    window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
+    window.addEventListener('storage', (event) => {
+        if (event.key === 'storefront-country-switch') refreshMarketPage();
+    });
+}
+marketPickers.forEach((picker) => {
+    picker.addEventListener('toggle', () => {
+        if (picker.open) marketPickers.forEach((other) => { if (other !== picker) other.open = false; });
+    });
+    const form = picker.querySelector('[data-market-form]');
+    form.addEventListener('submit', async (event) => {
+        const button = event.submitter;
+        if (!button?.value) return;
+        event.preventDefault();
+        if (marketSaving) return;
+        marketSaving = true;
+        const data = new FormData(form);
+        data.set('country', button.value);
+        const error = form.querySelector('[data-market-error]');
+        error.hidden = true;
+        form.setAttribute('aria-busy', 'true');
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST', headers: { Accept: 'application/json' }, credentials: 'same-origin', body: data,
+            });
+            if (response.status !== 204) throw new Error('Selection not saved');
+            try { localStorage.setItem('storefront-country-switch', String(Date.now())); } catch { /* Storage may be disabled. */ }
+            const destination = new URL(window.location.href);
+            destination.searchParams.delete('country');
+            if (document.body.dataset.marketCode !== button.value) {
+                // Price bounds are monetary values; never reinterpret them in the new currency.
+                for (const key of ['price_min', 'price_max', 'min_price', 'max_price']) destination.searchParams.delete(key);
+            }
+            // Always reload, even when the selected URL or fragment is unchanged.
+            if (destination.href === window.location.href) window.location.reload();
+            else window.location.assign(destination.href);
+        } catch {
+            error.textContent = form.dataset.error;
+            error.hidden = false;
+            button.focus();
+        } finally {
+            marketSaving = false;
+            form.removeAttribute('aria-busy');
+        }
+    });
+});
+if (marketPickers.length) {
+    document.addEventListener('pointerdown', (event) => {
+        marketPickers.forEach((picker) => { if (!picker.contains(event.target)) picker.open = false; });
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        marketPickers.filter((picker) => picker.open).forEach((picker) => {
+            picker.open = false;
+            picker.querySelector('summary').focus();
+        });
+    });
+}
+
 const tabbyScripts = new Map();
 const tabbyScript = (kind) => {
     if (!tabbyScripts.has(kind)) {
@@ -47,6 +123,7 @@ const tabbyScript = (kind) => {
     return tabbyScripts.get(kind);
 };
 const renderTabbySnippet = async (element) => {
+    if (inMarketPreview) return;
     if (!element?.isConnected || element.hidden || !element.dataset.price || !element.dataset.publicKey || !element.dataset.merchantCode) return;
     const price = Number(element.dataset.price).toFixed(2);
     if (!Number.isFinite(Number(price)) || Number(price) <= 0 || element.dataset.renderedPrice === price) return;
@@ -392,19 +469,20 @@ const closePaymentInfo = () => {
 };
 
 const loadQuickView = (url, signal) => {
-    if (quickViewCache.has(url)) return quickViewCache.get(url);
+    if (!inMarketPreview && quickViewCache.has(url)) return quickViewCache.get(url);
     const request = fetch(url, {
-        signal,
+        signal, ...(inMarketPreview ? { cache: 'no-store' } : {}),
         headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
     }).then(async (response) => {
         if (!response.ok) throw new Error('Unable to load product.');
+        if (!matchesPageMarket(response)) throw new DOMException('Market changed', 'AbortError');
 
         return response.text();
     }).catch((error) => {
         quickViewCache.delete(url);
         throw error;
     });
-    quickViewCache.set(url, request);
+    if (!inMarketPreview) quickViewCache.set(url, request);
 
     return request;
 };
@@ -476,7 +554,7 @@ document.addEventListener('click', (event) => {
     openQuickView(trigger);
 });
 document.addEventListener('pointerover', (event) => {
-    if (event.pointerType !== 'mouse') return;
+    if (inMarketPreview || event.pointerType !== 'mouse') return;
     const trigger = event.target.closest('[data-product-quick-view]');
     if (!trigger?.dataset.quickViewUrl || quickViewCache.has(trigger.dataset.quickViewUrl)) return;
     window.clearTimeout(quickViewPrefetchTimer);
@@ -618,7 +696,9 @@ document.querySelectorAll('[data-live-search]').forEach((wrapper) => {
             link.className = 'search-suggestion-item';
             link.href = item.url;
             link.dataset.productQuickView = '';
-            link.dataset.quickViewUrl = `${item.url.replace(/\/$/, '')}/quick-view`;
+            const quickUrl = new URL(item.url, window.location.href);
+            quickUrl.pathname = quickUrl.pathname.replace(/\/$/, '') + '/quick-view';
+            link.dataset.quickViewUrl = item.quick_view_url || quickUrl.href;
             link.setAttribute('aria-haspopup', 'dialog');
             const media = document.createElement('span');
             media.className = 'search-suggestion-media';
@@ -663,8 +743,9 @@ document.querySelectorAll('[data-live-search]').forEach((wrapper) => {
             searchController = new AbortController();
             const url = new URL(suggestionsUrl, window.location.origin);
             url.searchParams.set('q', query);
-            const response = await fetch(url, { signal: searchController.signal, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+            const response = await fetch(url, { signal: searchController.signal, ...(inMarketPreview ? { cache: 'no-store' } : {}), headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
             if (!response.ok) throw new Error('Search failed.');
+            if (!matchesPageMarket(response)) return;
             const payload = await response.json();
             render(payload.items || []);
         } catch (error) {
@@ -1081,6 +1162,12 @@ if (slider) {
 
 const interactionScope = (element) => element.closest('[data-product-interactions], .modern-product-detail') || document;
 
+const syncMarketStock = (scope, inStock, unavailable = null) => {
+    const label = scope.querySelector('[data-market-stock-label]');
+    if (!label) return;
+    label.textContent = unavailable || (inStock ? label.dataset.inStock : label.dataset.outOfStock);
+    label.closest('.modern-stock, .quick-view-stock')?.classList.toggle('available', inStock);
+};
 const initializeProductInteractions = (root = document) => {
     root.querySelectorAll('[data-gallery-image]').forEach((button) => {
         if (button.dataset.interactionBound === '1') return;
@@ -1108,7 +1195,9 @@ const initializeProductInteractions = (root = document) => {
             }
             if (sku) sku.textContent = input.dataset.sku;
             setProductImageSource(scope.querySelector('[data-main-image]'), input.dataset.image);
-            scope.querySelectorAll('[data-purchase-button]').forEach((button) => { button.disabled = false; });
+            const sellable = input.dataset.marketAvailable !== '0' && input.dataset.marketStock !== '0';
+            if (input.hasAttribute('data-market-stock')) syncMarketStock(scope, input.dataset.marketStock === '1');
+            scope.querySelectorAll('[data-purchase-button]').forEach((button) => { button.disabled = !sellable; });
         });
     });
 
@@ -1129,14 +1218,23 @@ const initializeProductInteractions = (root = document) => {
             }));
             const complete = Object.values(choices).every(Boolean);
             const variant = complete ? matrix.find((item) => Object.entries(choices).every(([key, value]) => item.options?.[key] === value)) : null;
-            selectedInput.value = variant?.id || '';
-            purchaseButtons.forEach((button) => { button.disabled = !variant || variant.stock < 1; });
-            message.textContent = !complete ? groupedPicker.dataset.selectText : (!variant || variant.stock < 1 ? groupedPicker.dataset.unavailableText : '');
+            if (selectedInput) selectedInput.value = variant?.available === false ? '' : (variant?.id || '');
+            purchaseButtons.forEach((button) => { button.disabled = !variant || variant.available === false || variant.stock < 1; });
+            message.textContent = !complete ? groupedPicker.dataset.selectText : (!variant || variant.available === false || variant.stock < 1 ? groupedPicker.dataset.unavailableText : '');
+            if (groupedPicker.hasAttribute('data-market-unavailable')) {
+                syncMarketStock(scope, Boolean(variant && variant.available !== false && variant.stock > 0), (!variant || variant.available === false) ? groupedPicker.dataset.marketUnavailable : null);
+                if (!variant || variant.available === false) {
+                    const price = scope.querySelector('[data-price]');
+                    const old = scope.querySelector('[data-original-price]');
+                    if (price) price.textContent = groupedPicker.dataset.marketUnavailable;
+                    if (old) { old.hidden = true; old.textContent = ''; }
+                }
+            }
             if (variant) {
                 const price = scope.querySelector('[data-price]');
                 const originalPrice = scope.querySelector('[data-original-price]');
                 const sku = scope.querySelector('[data-sku]');
-                if (price) price.textContent = variant.price;
+                if (price) price.textContent = variant.available === false ? groupedPicker.dataset.marketUnavailable : variant.price;
                 updateProductTabbyPrice(scope, variant.numeric_price);
                 if (originalPrice) {
                     originalPrice.textContent = variant.original_price || '';

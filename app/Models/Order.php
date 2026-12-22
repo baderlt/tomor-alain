@@ -17,7 +17,12 @@ class Order extends Model
 
     protected static function booted(): void
     {
-        static::saved(function () {
+        static::saved(function (self $order) {
+            // A cancelled order can restore shared stock via builder increments
+            // (without firing Product/Variant events).
+            if ($order->wasChanged('status')) {
+                StorefrontCache::previewCatalogChanged();
+            }
             Cache::forget('admin.header.orders');
             StorefrontCache::flushBestSellers();
         });

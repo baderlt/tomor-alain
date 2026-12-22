@@ -7,6 +7,8 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Services\CartService;
+use App\Services\Storefront\MarketPreview;
+use Illuminate\Validation\ValidationException;
 use App\Services\MetaEventData;
 use App\Services\MetaTracking;
 use App\Services\ShippingService;
@@ -35,9 +37,20 @@ class CartController extends Controller
         $variant = $request->integer('variant_id')
             ? ProductVariant::where('product_id', $product->id)->find($request->integer('variant_id'))
             : null;
+        if ($request->attributes->has('market_preview_context')) {
+            $offer = MarketPreview::offers([$product])[$product->id] ?? [];
+            if (($request->filled('variant_id') && (! $product->has_variants || ! $variant))
+                || ($product->has_variants && (! $variant || ! isset($offer['variants'][$variant->id])))) {
+                throw ValidationException::withMessages(['variant_id' => __('store.select_variant')]);
+            }
+            $line = $product->has_variants ? $offer['variants'][$variant->id] : $offer;
+            if (! ($line['available'] ?? false) || ! ($line['in_stock'] ?? false)) {
+                throw ValidationException::withMessages(['product' => __('store-market.unavailable')]);
+            }
+        }
         $this->cart->add($product, $variant, $request->integer('quantity'));
 
-        $metaEvent = app(MetaTracking::class)->record('AddToCart',
+        $metaEvent = $request->attributes->has('market_preview_context') ? null : app(MetaTracking::class)->record('AddToCart',
             fn () => app(MetaEventData::class)->product($product, $variant, $request->integer('quantity')));
 
         if ($request->expectsJson()) {

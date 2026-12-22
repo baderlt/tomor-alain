@@ -20,6 +20,54 @@ final class CountryPriceResolver
     /** @return array{available: bool, currency: ?string, price: ?string, promo_price: ?string, source: string} */
     public function resolve(Product|ProductVariant $item, Country $country): array
     {
+        $local = null;
+        if ($country->code !== Country::DEFAULT_CODE && isset(self::MARKET[$country->code])
+            && self::MARKET[$country->code][0] === $country->currency) {
+            $row = $item->relationLoaded('countryPrices')
+                ? $item->getRelation('countryPrices')->firstWhere('code', $country->code) : null;
+            if ($row === null && $item->exists) {
+                // A partial eager load cannot establish the absence of a real country override.
+                $row = $item->countryPrices()->wherePivot('country_code', $country->code)->first();
+            }
+            $local = $row === null ? null : ($row->getRelationValue('pivot')?->getAttributes() ?? []);
+        }
+
+        return $this->resolveKnown($item, $country, $local);
+    }
+
+    /** Proven hits AND misses for exactly these owners and this one market. Never hydrate country settings. */
+    public function resolveMany(iterable $items, Country $country): array
+    {
+        $groups = ['products' => [], 'variants' => []];
+        foreach ($items as $item) {
+            $groups[$item instanceof ProductVariant ? 'variants' : 'products'][(int) $item->getKey()] = $item;
+        }
+        $result = ['products' => [], 'variants' => []];
+        foreach ($groups as $type => $group) {
+            if (! $group) {
+                continue;
+            }
+            $local = array_fill_keys(array_keys($group), null);
+            if ($country->code !== Country::DEFAULT_CODE && isset(self::MARKET[$country->code])
+                && self::MARKET[$country->code][0] === $country->currency) {
+                [$table, $owner] = $type === 'products'
+                    ? ['product_country_prices', 'product_id'] : ['product_variant_country_prices', 'product_variant_id'];
+                $rows = reset($group)->getConnection()->table($table)->where('country_code', $country->code)
+                    ->whereIntegerInRaw($owner, array_keys($group))->get([$owner, 'price', 'promo_price']);
+                foreach ($rows as $row) {
+                    $local[(int) $row->{$owner}] = ['price' => $row->price, 'promo_price' => $row->promo_price];
+                }
+            }
+            foreach ($group as $id => $item) {
+                $result[$type][$id] = $this->resolveKnown($item, $country, $local[$id]);
+            }
+        }
+
+        return $result;
+    }
+
+    private function resolveKnown(Product|ProductVariant $item, Country $country, ?array $local): array
+    {
         [$currency, $scale] = self::MARKET[$country->code ?? ''] ?? [null, null];
         $missing = ['available' => false, 'currency' => $currency, 'price' => null, 'promo_price' => null, 'source' => 'unavailable'];
         if ($currency === null || $currency !== $country->currency) {
@@ -30,16 +78,8 @@ final class CountryPriceResolver
         $source = 'base';
         $rate = null;
         if ($country->code !== Country::DEFAULT_CODE) {
-            $local = $item->relationLoaded('countryPrices')
-                ? $item->getRelation('countryPrices')->firstWhere('code', $country->code) : null;
-            if ($local === null && $item->exists) {
-                // A scoped eager load may omit an existing override; only a database miss permits fallback.
-                $local = $item->countryPrices()->wherePivot('country_code', $country->code)->first();
-            }
-
             if ($local !== null) {
-                // A local row is a complete offer: a null promotion deliberately means no sale.
-                $raw = $local->getRelationValue('pivot')?->getAttributes() ?? [];
+                $raw = $local;
                 $source = 'local';
             } else {
                 $rate = $this->storedAmount($country->getAttributes()['exchange_rate'] ?? null, 8, 8);

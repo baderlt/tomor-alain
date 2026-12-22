@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasLocalizedFields;
+use App\Support\StorefrontCache;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -12,6 +13,13 @@ class ProductVariant extends Model
     use HasLocalizedFields;
 
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        static::created(static fn () => StorefrontCache::previewCatalogChanged());
+        static::updated(static fn () => StorefrontCache::previewCatalogChanged());
+        static::deleted(static fn () => StorefrontCache::previewCatalogChanged());
+    }
 
     protected function casts(): array
     {

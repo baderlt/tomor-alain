@@ -2,6 +2,9 @@
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     @php
+        $preview = $marketPreview ?? false;
+        $canBuy = !$preview || ($marketCanBuy ?? false);
+        $showPicker = $preview && !empty($marketChoices);
         $siteName = $storeSettings['store_name'] ?? config('app.name');
         $metaTitle = trim(($title ?? $storeSettings['default_meta_title'] ?? $siteName).'');
         $metaDescription = $description ?? $storeSettings['default_meta_description'] ?? '';
@@ -31,7 +34,13 @@
         @media(max-width:820px){.storefront .container{width:min(100% - 30px,1240px)}.announcement-inner{justify-content:center;min-height:32px}.announcement-inner>div{display:none}.header-main{min-height:70px;grid-template-columns:minmax(90px,1fr) auto minmax(90px,1fr);gap:8px}.mobile-menu-button,.mobile-search-toggle{display:grid}.mobile-menu-button{justify-self:start}.store-brand{justify-self:center}.store-brand img{width:clamp(84px,24vw,116px);height:46px;border-radius:8px}.store-brand-mark{width:42px;height:42px;border-radius:13px}.store-brand>span:last-child,.header-search,.language-switcher,.desktop-navigation{display:none}.header-actions{justify-self:end;gap:6px}.header-cart-copy{display:none}.header-cart-icon{width:42px;height:42px}.premium-slider,.premium-slides,.premium-slide-content{min-height:570px}.premium-slide-shade,[dir=rtl] .premium-slide-shade{background:linear-gradient(0deg,rgba(18,13,6,.86),rgba(18,13,6,.15) 80%)}.premium-slide-content{justify-content:flex-end;padding-bottom:100px}.premium-slide-title{font-size:clamp(2.5rem,10vw,4.2rem)}}
         @media(max-width:560px){.storefront .container{width:min(100% - 22px,1240px)}.announcement-inner{font-size:.68rem}.premium-slider,.premium-slides,.premium-slide-content{min-height:520px}.premium-slide-content{padding-bottom:86px}.premium-slide-title{font-size:clamp(2.25rem,12vw,3.35rem)}.premium-slide-content p{font-size:.95rem}.slider-arrows{display:none}.hero-actions{gap:14px}.hero-secondary-link{font-size:.82rem}}
         @endif
-        @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+        @if($showPicker)
+.market-menu-rail,.market-compact-code{display:none}.market-picker{position:relative}.market-picker:not([open])>.market-options{display:none}
+@media(max-width:820px){.market-menu-rail .market-name{display:none}.market-menu-rail .market-compact-code{display:inline}.market-menu-rail .market-current-currency{grid-column:1/-1;text-align:center;font-size:.62rem}.market-menu-rail .market-picker>summary{display:grid;grid-template-columns:auto auto;gap:0 2px;align-content:center;line-height:1}}
+
+@media(max-width:820px){.market-menu-rail{display:inline-flex;align-items:center;justify-self:start;gap:2px;min-width:0}.market-menu-rail .market-picker summary{display:flex;align-items:center;min-height:42px;cursor:pointer}.market-menu-rail .market-chevron{display:none}}
+@endif
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
     </style>
     @stack('preload')
     @if(request()->routeIs('home'))
@@ -43,11 +52,11 @@
     @endif
     @vite('resources/js/storefront.js')
     @stack('head')
-    @include('partials.meta-pixel')
+    @if(!$preview) @include('partials.meta-pixel') @endif
 </head>
-<body class="storefront @yield('body_class')" data-product-fallback-image="{{ asset('images/product-fallback.svg') }}" data-cart-error="{{ __('store.cart_request_failed') }}" data-loading-label="{{ __('store.working') }}">
+<body class="storefront @yield('body_class')" @if($preview) data-market-code="{{ $marketCode }}" @endif data-product-fallback-image="{{ asset('images/product-fallback.svg') }}" data-cart-error="{{ __('store.cart_request_failed') }}" data-loading-label="{{ __('store.working') }}">
     <a class="skip-link" href="#main-content">{{ __('store.skip_to_content') }}</a>
-    @if(app(\App\Services\MetaTracking::class)->enabled())
+    @if(!$preview && app(\App\Services\MetaTracking::class)->enabled())
         <noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id={{ config('meta.pixel_id') }}&amp;ev=PageView&amp;noscript=1"></noscript>
     @endif
 
@@ -57,18 +66,20 @@
             <div>
                 @if(! empty($storeSettings['phone']))<a class="store-phone-link" dir="ltr" href="tel:{{ $storeSettings['phone'] }}"><bdi dir="ltr">{{ $storeSettings['phone'] }}</bdi></a>@endif
                 <span aria-hidden="true">•</span>
-                <a href="{{ route('contact.create') }}">{{ __('store.help') }}</a>
+                <a href="{{ \App\Support\MarketLinks::route('contact.create') }}">{{ __('store.help') }}</a>
             </div>
         </div>
     </div>
 
     <header class="store-header" data-store-header>
         <div class="container header-main">
-            <button class="header-icon mobile-menu-button" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-navigation" aria-label="{{ __('store.menu') }}">
+            @if($showPicker)<div class="market-menu-rail">@endif
+        <button class="header-icon mobile-menu-button" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-navigation" aria-label="{{ __('store.menu') }}">
                 <x-store-icon name="menu"/>
-            </button>
+        </button>
+        @if($showPicker) @include('partials.market-picker') </div>@endif
 
-            <a class="store-brand" href="{{ route('home') }}" aria-label="{{ $siteName }}">
+            <a class="store-brand" href="{{ \App\Support\MarketLinks::route('home') }}" aria-label="{{ $siteName }}">
                 @if(! empty($storeSettings['logo']))
                     <img src="{{ app(\App\Services\ImageService::class)->url($storeSettings['logo'], 160) }}" alt="" width="120" height="48" loading="eager" decoding="async">
                 @else
@@ -77,8 +88,9 @@
                 <span><strong>{{ $siteName }}</strong><small>{{ __('store.premium_store') }}</small></span>
             </a>
 
-            <form class="header-search live-search" method="GET" action="{{ route('search.index') }}" role="search" data-live-search data-suggestions-url="{{ route('search.suggestions') }}" data-empty-text="{{ __('store.no_products') }}">
+            <form class="header-search live-search" method="GET" action="{{ \App\Support\MarketLinks::route('search.index') }}" role="search" data-live-search data-suggestions-url="{{ \App\Support\MarketLinks::route('search.suggestions') }}" data-empty-text="{{ __('store.no_products') }}">
                 <x-store-icon name="search" size="20"/>
+                @include('partials.market-query')
                 <label class="sr-only" for="header-search">{{ __('store.search') }}</label>
                 <input id="header-search" name="q" value="{{ request('q') }}" placeholder="{{ __('store.search') }}" autocomplete="off">
                 <button type="submit">{{ __('store.search_button') }}</button>
@@ -93,17 +105,20 @@
                 <button class="header-icon mobile-search-toggle" type="button" data-mobile-search-toggle aria-expanded="false" aria-controls="mobile-header-search" aria-label="{{ __('store.search') }}">
                     <x-store-icon name="search" size="20"/>
                 </button>
-                <button class="header-cart-button" type="button" data-cart-open aria-controls="cart-drawer" aria-expanded="false">
+                @if($canBuy)
+            <button class="header-cart-button" type="button" data-cart-open aria-controls="cart-drawer" aria-expanded="false">
                     <span class="header-cart-icon"><x-store-icon name="cart"/><b data-cart-count>{{ $cartCount }}</b></span>
                     <span class="header-cart-copy"><small>{{ __('store.your_cart') }}</small><strong>{{ number_format($cartSubtotal, 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}</strong></span>
                 </button>
-            </div>
+            @endif
         </div>
+    </div>
 
-        <div class="mobile-search-panel" id="mobile-header-search" data-mobile-search-panel hidden>
+    <div class="mobile-search-panel" id="mobile-header-search" data-mobile-search-panel hidden>
             <div class="container">
-                <form class="mobile-header-search live-search" method="GET" action="{{ route('search.index') }}" role="search" data-live-search data-suggestions-url="{{ route('search.suggestions') }}" data-empty-text="{{ __('store.no_products') }}">
-                    <x-store-icon name="search" size="19"/>
+                <form class="mobile-header-search live-search" method="GET" action="{{ \App\Support\MarketLinks::route('search.index') }}" role="search" data-live-search data-suggestions-url="{{ \App\Support\MarketLinks::route('search.suggestions') }}" data-empty-text="{{ __('store.no_products') }}">
+                    @include('partials.market-query')
+                <x-store-icon name="search" size="19"/>
                     <label class="sr-only" for="mobile-header-search-input">{{ __('store.search') }}</label>
                     <input id="mobile-header-search-input" name="q" value="{{ request('q') }}" placeholder="{{ __('store.search') }}" autocomplete="off">
                     <button type="submit" aria-label="{{ __('store.search_button') }}"><x-store-icon name="arrow" size="18"/></button>
@@ -113,17 +128,19 @@
 
         <nav class="desktop-navigation" aria-label="{{ __('store.main_navigation') }}">
             <div class="container">
-                <a class="{{ request()->routeIs('home') ? 'active' : '' }}" href="{{ route('home') }}">{{ __('store.home') }}</a>
-                <a class="{{ request()->routeIs('products.*') ? 'active' : '' }}" href="{{ route('products.index') }}">{{ __('store.products') }}</a>
+                @if($showPicker) @include('partials.market-picker') @endif
+            <a class="{{ request()->routeIs('home') ? 'active' : '' }}" href="{{ \App\Support\MarketLinks::route('home') }}">{{ __('store.home') }}</a>
+                <a class="{{ request()->routeIs('products.*') ? 'active' : '' }}" href="{{ \App\Support\MarketLinks::route('products.index') }}">{{ __('store.products') }}</a>
                 @foreach($navCategories as $navCategory)
-                    <a class="desktop-category-link" href="{{ route('products.index') }}#category-{{ $navCategory->slug }}" data-header-category-target="category-{{ $navCategory->slug }}" aria-label="{{ __('store.products') }}: {{ $navCategory->localized('name') }}">{{ $navCategory->localized('name') }}</a>
+                    <a class="desktop-category-link" href="{{ \App\Support\MarketLinks::route('products.index') }}#category-{{ $navCategory->slug }}" data-header-category-target="category-{{ $navCategory->slug }}" aria-label="{{ __('store.products') }}: {{ $navCategory->localized('name') }}">{{ $navCategory->localized('name') }}</a>
                 @endforeach
-                <a class="{{ request()->routeIs('contact.*') ? 'active' : '' }}" href="{{ route('contact.create') }}">{{ __('store.contact') }}</a>
+                <a class="{{ request()->routeIs('contact.*') ? 'active' : '' }}" href="{{ \App\Support\MarketLinks::route('contact.create') }}">{{ __('store.contact') }}</a>
             </div>
         </nav>
 
         <div class="mobile-navigation" id="mobile-navigation" data-menu hidden>
-            <form class="live-search" method="GET" action="{{ route('search.index') }}" role="search" data-live-search data-suggestions-url="{{ route('search.suggestions') }}" data-empty-text="{{ __('store.no_products') }}">
+            <form class="live-search" method="GET" action="{{ \App\Support\MarketLinks::route('search.index') }}" role="search" data-live-search data-suggestions-url="{{ \App\Support\MarketLinks::route('search.suggestions') }}" data-empty-text="{{ __('store.no_products') }}">
+                @include('partials.market-query')
                 <x-store-icon name="search" size="19"/>
                 <input name="q" value="{{ request('q') }}" placeholder="{{ __('store.search') }}" autocomplete="off">
             </form>
@@ -133,10 +150,10 @@
                 @endforeach
             </div>
             <nav>
-                <a href="{{ route('home') }}">{{ __('store.home') }}</a>
-                <a href="{{ route('products.index') }}">{{ __('store.products') }}</a>
-                @foreach($navCategories as $navCategory)<a href="{{ route('products.index') }}#category-{{ $navCategory->slug }}" data-header-category-target="category-{{ $navCategory->slug }}" aria-label="{{ __('store.products') }}: {{ $navCategory->localized('name') }}">{{ $navCategory->localized('name') }}</a>@endforeach
-                <a href="{{ route('contact.create') }}">{{ __('store.contact') }}</a>
+                <a href="{{ \App\Support\MarketLinks::route('home') }}">{{ __('store.home') }}</a>
+                <a href="{{ \App\Support\MarketLinks::route('products.index') }}">{{ __('store.products') }}</a>
+                @foreach($navCategories as $navCategory)<a href="{{ \App\Support\MarketLinks::route('products.index') }}#category-{{ $navCategory->slug }}" data-header-category-target="category-{{ $navCategory->slug }}" aria-label="{{ __('store.products') }}: {{ $navCategory->localized('name') }}">{{ $navCategory->localized('name') }}</a>@endforeach
+                <a href="{{ \App\Support\MarketLinks::route('contact.create') }}">{{ __('store.contact') }}</a>
             </nav>
         </div>
     </header>
@@ -144,7 +161,10 @@
     @if(session('success'))<div class="store-toast success container" role="status"><x-store-icon name="check" size="18"/> {{ session('success') }}</div>@endif
     @if($errors->any())<div class="store-toast error container" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
-    <main id="main-content">@yield('content')</main>
+    @if($preview && !$canBuy)
+<div class="market-preview-notice" role="note">{{ __('store-market.preview_note') }}</div>
+@endif
+<main id="main-content">@yield('content')</main>
 
     @unless(request()->routeIs('checkout.*'))
         <section class="trust-strip" aria-label="{{ __('store.store_benefits') }}">
@@ -160,7 +180,7 @@
     <footer class="store-footer">
         <div class="container footer-main">
             <div class="footer-about">
-                <a class="store-brand footer-brand" href="{{ route('home') }}">
+                <a class="store-brand footer-brand" href="{{ \App\Support\MarketLinks::route('home') }}">
                     @if(! empty($storeSettings['logo']))
                         <img src="{{ app(\App\Services\ImageService::class)->url($storeSettings['logo'], 160) }}" alt="" width="120" height="48" loading="lazy" decoding="async">
                     @else
@@ -175,11 +195,11 @@
                     @endforeach
                 </div>
             </div>
-            <div><h2>{{ __('store.shop') }}</h2><a href="{{ route('products.index') }}">{{ __('store.products') }}</a>@foreach($navCategories->take(4) as $navCategory)<a href="{{ route('categories.show', $navCategory) }}">{{ $navCategory->localized('name') }}</a>@endforeach</div>
-            <div><h2>{{ __('store.information') }}</h2><a href="{{ route('pages.show', 'about') }}">{{ __('store.about') }}</a><a href="{{ route('pages.show', 'privacy-policy') }}">{{ __('store.privacy') }}</a><a href="{{ route('pages.show', 'terms') }}">{{ __('store.terms') }}</a><a href="{{ route('contact.create') }}">{{ __('store.contact') }}</a><button class="footer-feedback-button" type="button" data-feedback-open><x-store-icon name="message" size="17"/> {{ __('store.complaints_suggestions') }}</button></div>
+            <div><h2>{{ __('store.shop') }}</h2><a href="{{ \App\Support\MarketLinks::route('products.index') }}">{{ __('store.products') }}</a>@foreach($navCategories->take(4) as $navCategory)<a href="{{ \App\Support\MarketLinks::route('categories.show', $navCategory) }}">{{ $navCategory->localized('name') }}</a>@endforeach</div>
+            <div><h2>{{ __('store.information') }}</h2><a href="{{ \App\Support\MarketLinks::route('pages.show', 'about') }}">{{ __('store.about') }}</a><a href="{{ \App\Support\MarketLinks::route('pages.show', 'privacy-policy') }}">{{ __('store.privacy') }}</a><a href="{{ \App\Support\MarketLinks::route('pages.show', 'terms') }}">{{ __('store.terms') }}</a><a href="{{ \App\Support\MarketLinks::route('contact.create') }}">{{ __('store.contact') }}</a><button class="footer-feedback-button" type="button" data-feedback-open><x-store-icon name="message" size="17"/> {{ __('store.complaints_suggestions') }}</button></div>
             <div><h2>{{ __('store.contact') }}</h2>@if(! empty($storeSettings['phone']))<a class="store-phone-link" dir="ltr" href="tel:{{ $storeSettings['phone'] }}"><bdi dir="ltr">{{ $storeSettings['phone'] }}</bdi></a>@endif @if(! empty($storeSettings['email']))<a href="mailto:{{ $storeSettings['email'] }}">{{ $storeSettings['email'] }}</a>@endif <p>{{ $storeSettings['address'] ?? '' }}</p></div>
         </div>
-        @if($storefrontPaymentMethods->isNotEmpty())<div class="container store-payment-footer-section">@include('partials.payment-methods-strip', ['methods' => $storefrontPaymentMethods, 'context' => 'footer'])</div>@endif
+        @if(!$preview && $storefrontPaymentMethods->isNotEmpty())<div class="container store-payment-footer-section">@include('partials.payment-methods-strip', ['methods' => $storefrontPaymentMethods, 'context' => 'footer'])</div>@endif
         <div class="container footer-bottom"><span>© {{ date('Y') }} {{ $siteName }}. {{ __('store.rights_reserved') }}</span><span><x-store-icon name="shield" size="16"/> {{ __('store.secure_order') }}</span></div>
     </footer>
 
@@ -216,19 +236,21 @@
         </section>
     </div>
 
-    @include('partials.payment-method-info-modal')
+    @if($canBuy)
+@include('partials.payment-method-info-modal')
 
     @include('partials.cart-drawer')
+@endif
 
-    @unless(request()->routeIs('checkout.*'))
-        <button class="mobile-cart-bar" type="button" data-cart-open data-mobile-cart data-default-label="{{ __('store.view_cart') }}" @if($cartCount < 1) hidden @endif>
+    @if(!$preview && !request()->routeIs('checkout.*'))
+    <button class="mobile-cart-bar" type="button" data-cart-open data-mobile-cart data-default-label="{{ __('store.view_cart') }}" @if($cartCount < 1) hidden @endif>
             <span><x-store-icon name="cart"/><b data-cart-count>{{ $cartCount }}</b></span>
             <strong data-mobile-cart-label role="status" aria-live="polite">{{ __('store.view_cart') }}</strong>
             <span data-cart-subtotal>{{ number_format($cartSubtotal, 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}</span>
         </button>
-    @endunless
+@endif
 
-    @if(! empty($storeSettings['whatsapp']))
+@if(! empty($storeSettings['whatsapp']))
         <a class="whatsapp-button" href="https://wa.me/{{ preg_replace('/\D+/', '', $storeSettings['whatsapp']) }}" target="_blank" rel="noopener" aria-label="{{ __('store.whatsapp') }}"><x-whatsapp-icon/></a>
     @endif
 </body>

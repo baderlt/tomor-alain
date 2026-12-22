@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Support\StorefrontCache;
 use Brick\Math\BigDecimal;
 use Illuminate\Validation\ValidationException;
 
@@ -30,7 +31,9 @@ final class CountryPriceEdits
         foreach ($edits as $code => $edit) {
             $relation = $owner->countryPrices();
             if (($edit['clear'] ?? false) == true) {
-                $relation->detach($code);
+                if ($relation->detach($code)) {
+                    StorefrontCache::previewMarketChanged($code);
+                }
 
                 continue;
             }
@@ -40,7 +43,9 @@ final class CountryPriceEdits
             if ($price === null && $promo === null) {
                 if (! array_key_exists('price', $edit) && array_key_exists('promo_price', $edit)) {
                     // An explicit promo-only clear must not write back an older regular price.
-                    $relation->updateExistingPivot($code, ['promo_price' => null]);
+                    if ($relation->updateExistingPivot($code, ['promo_price' => null])) {
+                        StorefrontCache::previewMarketChanged($code);
+                    }
                 }
 
                 continue; // A blank pair or omitted fields do not delete a saved override.
@@ -66,6 +71,7 @@ final class CountryPriceEdits
             } else {
                 $relation->attach($code, $amounts);
             }
+            StorefrontCache::previewMarketChanged($code);
         }
     }
 }

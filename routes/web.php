@@ -26,25 +26,27 @@ use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\StoreCountrySelectionController;
 use App\Http\Middleware\ResolveStoreCountry;
+use App\Http\Middleware\PrepareStoreMarketPreview;
+use App\Http\Middleware\GuardMarketPurchase;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->middleware(ResolveStoreCountry::class)->name('home');
 Route::get('/products', [CatalogController::class, 'index'])->middleware(ResolveStoreCountry::class)->name('products.index');
 Route::get('/search', [CatalogController::class, 'search'])->middleware('throttle:search')->middleware(ResolveStoreCountry::class)->name('search.index');
-Route::get('/search/suggestions', [SearchController::class, 'suggestions'])->middleware('throttle:search')->name('search.suggestions');
+Route::get('/search/suggestions', [SearchController::class, 'suggestions'])->middleware(['throttle:search', PrepareStoreMarketPreview::class])->name('search.suggestions');
 Route::get('/categories/{category}', [CatalogController::class, 'category'])->middleware(ResolveStoreCountry::class)->name('categories.show');
 Route::get('/products/{product}/quick-view', [CatalogController::class, 'quickView'])->middleware(ResolveStoreCountry::class)->name('products.quick-view');
 Route::get('/products/{product}', [CatalogController::class, 'show'])->middleware(ResolveStoreCountry::class)->name('products.show');
 Route::post('/meta/products/{product}/view', MetaProductViewController::class)
     ->middleware('throttle:60,1')->name('meta.product-view');
 
-Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
-Route::post('/cart/{product}', [CartController::class, 'store'])->name('cart.store');
-Route::patch('/cart/{key}', [CartController::class, 'update'])->name('cart.update');
-Route::delete('/cart/{key}', [CartController::class, 'destroy'])->name('cart.destroy');
+Route::get('/cart', [CartController::class, 'index'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.index');
+Route::post('/cart/{product}', [CartController::class, 'store'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.store');
+Route::patch('/cart/{key}', [CartController::class, 'update'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.update');
+Route::delete('/cart/{key}', [CartController::class, 'destroy'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.destroy');
 
-Route::get('/checkout', [CheckoutController::class, 'create'])->name('checkout.create');
-Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('throttle:checkout')->name('checkout.store');
+Route::get('/checkout', [CheckoutController::class, 'create'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('checkout.create');
+Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('throttle:checkout')->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('checkout.store');
 Route::get('/order/success/{token}', [CheckoutController::class, 'success'])->name('order.success');
 Route::get('/payments/myfatoorah/callback/{token}', [MyFatoorahController::class, 'callback'])->name('payments.myfatoorah.callback');
 Route::post('/payments/myfatoorah/webhook', [MyFatoorahController::class, 'webhook'])->middleware('throttle:120,1')->name('payments.myfatoorah.webhook');

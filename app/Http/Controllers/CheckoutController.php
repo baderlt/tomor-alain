@@ -37,7 +37,11 @@ class CheckoutController extends Controller
             return redirect()->route('cart.index')->withErrors(['cart' => __('store.empty_cart')]);
         }
 
+        $preview = request()->attributes->has('market_preview_context');
         $paymentMethods = PaymentMethod::activeCheckoutMethods();
+        if ($preview) {
+            $paymentMethods = $paymentMethods->where('code', 'cod')->values();
+        }
         $currencyCode = Setting::currencyCode();
         $orderTotal = $snapshot['subtotal'] + $snapshot['shipping']['fee'];
         $paymentFeePercentages = [];
@@ -64,8 +68,9 @@ class CheckoutController extends Controller
             : $paymentMethods->first(fn ($method) => $paymentAvailability[$method->code]['available'] ?? false)?->code;
         $selectedPaymentMethod = old('payment_method', $defaultPaymentMethod);
 
-        app(MetaTracking::class)->record('InitiateCheckout',
-            fn () => app(MetaEventData::class)->cart($snapshot));
+        if (! $preview) {
+            app(MetaTracking::class)->record('InitiateCheckout', fn () => app(MetaEventData::class)->cart($snapshot));
+        }
 
         return view('store.checkout', [
             'items' => $snapshot['items'],
@@ -89,6 +94,9 @@ class CheckoutController extends Controller
 
     public function store(CheckoutRequest $request, OrderService $orders, PaymentManager $payments): RedirectResponse
     {
+        $preview = $request->attributes->has('market_preview_context');
+        // A staging comparison must not charge a card or send a live provider request.
+        abort_if($preview && $request->validated('payment_method') !== 'cod', 409, __('store.payment_unavailable'));
         $customer = $request->safe()->only(['phone', 'email', 'city', 'address', 'postal_code', 'note', 'payment_method', 'customer_name']);
         $customer['customer_name'] = in_array($customer['payment_method'], ['tabby', 'tamara'], true)
             ? trim($customer['customer_name']) : $this->checkoutCustomerName();
@@ -96,6 +104,12 @@ class CheckoutController extends Controller
             $customer,
             $request->validated('idempotency_key'),
         );
+        if ($preview) {
+            abort_unless($order->payment_method === 'cod', 409, __('store.payment_unavailable'));
+            session()->forget(['checkout.idempotency_key', 'checkout.customer_name']);
+
+            return redirect()->route('home')->with('success', __('store-market.test_order_saved'));
+        }
         if ($order->payment_method === 'tabby') {
             if ($order->payment_status === 'paid') {
                 $this->cart->raw();

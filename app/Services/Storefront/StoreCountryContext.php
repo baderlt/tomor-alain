@@ -20,6 +20,12 @@ final class StoreCountryContext
         $active = Country::query()->active()->whereIn('code', array_keys(Country::PAYMENT_REGIONS))
             ->pluck('code')->all();
 
+        return $this->fromActive($request, $active);
+    }
+
+    /** @param list<string> $active @return array{code:?string, source:string} */
+    public function fromActive(Request $request, array $active): array
+    {
         $selected = $this->normalize($request->session()->get(self::SESSION_KEY));
         if ($selected !== null && in_array($selected, $active, true)) {
             return ['code' => $selected, 'source' => 'saved'];

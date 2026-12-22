@@ -3,6 +3,13 @@
 namespace App\Services;
 
 use App\Models\Product;
+use App\Models\Country;
+use App\Services\Storefront\CatalogOffers;
+use Brick\Math\BigDecimal;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -68,6 +75,92 @@ class ProductSearchService
             'name_desc' => $query->orderByDesc('name_en')->orderByDesc('id'),
             default => $query->latest(),
         };
+    }
+
+    /**
+     * Usual browsing paginates in SQL. Price-dependent queries inspect only the narrowed search's
+     * scalar columns in bounded batches; no binary-float SQL conversion or page-local sorting.
+     * Keep only the best (page * pageSize) IDs, then hydrate full cards for the visible page.
+     */
+    public function marketSearch(array $filters, Country $country): LengthAwarePaginator
+    {
+        $base = $this->baseQuery(Arr::only($filters, ['q', 'category']))->active();
+        $perPage = 12;
+        $page = filter_var($filters['page'] ?? Paginator::resolveCurrentPage(), FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1, 'max_range' => intdiv(PHP_INT_MAX, $perPage)]]) ?: 1;
+        $sort = $filters['sort'] ?? 'newest';
+        $scale = $country->currency === 'OMR' ? 3 : 2;
+        $bound = static function (mixed $value, string $key) use ($scale): ?BigDecimal {
+            if ($value === null || $value === '') {
+                return null;
+            }
+            if ((! is_string($value) && ! is_int($value))
+                || ! preg_match('/^\d{1,10}(?:\.\d{1,'.$scale.'})?$/D', (string) $value)) {
+                throw ValidationException::withMessages([$key => __('validation.numeric', ['attribute' => $key])]);
+            }
+
+            return BigDecimal::of((string) $value);
+        };
+        $min = $bound($filters['price_min'] ?? null, 'price_min');
+        $max = $bound($filters['price_max'] ?? null, 'price_max');
+        if ($min !== null && $max !== null && $min->isGreaterThan($max)) {
+            throw ValidationException::withMessages(['price_max' => __('validation.gte.numeric',
+                ['attribute' => 'price_max', 'value' => (string) $min])]);
+        }
+        $fullCards = static fn (Builder $query) => $query->forCards()->addSelect([
+            'products.description_ar', 'products.description_fr', 'products.description_en',
+        ]);
+        if (! in_array($sort, ['price_asc', 'price_desc'], true) && $min === null && $max === null) {
+            return $fullCards($base)->latest()->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page)->withQueryString();
+        }
+
+        $offers = app(CatalogOffers::class);
+        $maxKeep = $page * $perPage;
+        $count = 0;
+        $heap = new class($sort) extends \SplPriorityQueue {
+            public function __construct(private readonly string $sort) {}
+
+            // Positive means "worse": our max-heap always discards the worst remaining candidate.
+            public function compare(mixed $a, mixed $b): int
+            {
+                $unavailable = $a[0] <=> $b[0];
+                $key = strcmp($a[1], $b[1]);
+
+                return $unavailable ?: (($this->sort === 'price_asc' ? $key : -$key) ?: ($b[2] <=> $a[2]));
+            }
+        };
+        $base->select(['id', 'price', 'promo_price', 'is_active', 'stock', 'has_variants', 'created_at'])
+            ->chunkById(240, function ($chunk) use ($offers, $country, $min, $max, $sort, $heap, $maxKeep, &$count) {
+                $market = $offers->forProducts($chunk, $country);
+                foreach ($chunk as $item) {
+                    $price = $market[$item->id]['current_price'];
+                    if ($min !== null || $max !== null) {
+                        if ($price === null || ($min !== null && $min->isGreaterThan($price))
+                            || ($max !== null && $max->isLessThan($price))) {
+                            continue;
+                        }
+                    }
+                    $count++;
+                    $priceSort = in_array($sort, ['price_asc', 'price_desc'], true);
+                    // All prices in this market have one fixed scale; strcmp on padded minor units is exact.
+                    $key = $priceSort ? str_pad(str_replace('.', '', $price ?? ''), 14, '0', STR_PAD_LEFT)
+                        : (string) $item->getRawOriginal('created_at');
+                    $heap->insert((int) $item->id, [(int) ($priceSort && $price === null), $key, (int) $item->id]);
+                    if ($heap->count() > $maxKeep) {
+                        $heap->extract();
+                    }
+                }
+            });
+        $offset = ($page - 1) * $perPage;
+        $ids = [];
+        while ($heap->count() > $offset) {
+            $ids[] = $heap->extract();
+        }
+        $ids = array_reverse($ids);
+        $cards = $ids ? $fullCards(Product::query()->active()->whereIntegerInRaw('id', $ids))->get()->keyBy('id') : collect();
+
+        return (new LengthAwarePaginator(collect($ids)->map(fn ($id) => $cards->get($id))->filter()->values(),
+            $count, $perPage, $page, ['path' => Paginator::resolveCurrentPath()]))->withQueryString();
     }
 
     private function applySearch(Builder $query, string $term): Builder
