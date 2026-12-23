@@ -125,6 +125,14 @@ final class DeliveryDetails
             'maps_url' => ! $hasPin ? null : 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($lat.','.$lon)];
     }
 
+    public function suggestedLocation(mixed $latitude, mixed $longitude): ?array
+    {
+        $lat = $this->coordinate($latitude, 90);
+        $lng = $this->coordinate($longitude, 180);
+
+        return $lat === null || $lng === null ? null : $this->locality(self::countries(), (float) $lat, (float) $lng);
+    }
+
     private function phone(mixed $input, string $contact, string $prefix): ?string
     {
         if (! is_string($input) || strlen($input) > 160 || ! mb_check_encoding($input, 'UTF-8') || mb_strlen($input) > 40) {

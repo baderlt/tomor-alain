@@ -9,7 +9,11 @@
 @section('content')
 @php
     $deliveryCheckout = $deliveryCheckout ?? false;
-    $manualAddressMode = $deliveryCheckout ? filled($delivery['address']) : old('city') && old('city') !== __('store.map_city');
+    $hasDeliveryPin = $deliveryCheckout && filled($delivery['latitude']) && filled($delivery['longitude']);
+    $deliveryAddress = $deliveryCheckout
+        ? implode("\n", array_filter([$delivery['area'] ?? '', $delivery['address']], fn ($value) => filled($value)))
+        : old('address');
+    $manualAddressMode = $deliveryCheckout ? filled($delivery['address']) && !$hasDeliveryPin : old('city') && old('city') !== __('store.map_city');
     if ($deliveryCheckout) {
         $paymentMethods = $storefrontPaymentMethods->map(fn ($method) => (object) ['code' => $method['code']]);
         if (! $marketOrderPreview) {
@@ -67,11 +71,12 @@
     <form class="checkout-form" id="checkout-order-form" method="POST" action="{{ route('checkout.delivery.review') }}"
         data-delivery-review-form data-confirm-url="{{ route('checkout.delivery.country') }}"
         data-order-url="{{ route($marketOrderPreview ? 'checkout.market.order' : 'checkout.store') }}"
+        @if($hasDeliveryPin && request()->routeIs('checkout.delivery.country')) data-checkout-url="{{ route('checkout.create') }}" @endif
         data-confirm-point="{{ __('store-delivery.confirm_point') }}" data-unavailable="{{ __('store.payment_unavailable') }}"
         data-changed="{{ __('store-market.cart_changed') }}" data-confirmed="{{ (int) $deliveryConfirmed }}">
         @csrf @include('partials.market-cart-marker')
         <input type="hidden" name="delivery_country" value="{{ $marketCode }}">
-        <input type="hidden" name="latitude"><input type="hidden" name="longitude">
+        <input type="hidden" name="latitude" value="{{ $delivery['latitude'] }}"><input type="hidden" name="longitude" value="{{ $delivery['longitude'] }}">
 
         @if(filled($delivery['postal_code']))<input type="hidden" name="postal_code" value="{{ $delivery['postal_code'] }}">@endif
         <div class="checkout-payment-notice" role="alert" data-delivery-error hidden></div>
@@ -90,10 +95,23 @@
             <div class="checkout-location-picker full" data-location-picker @if($deliveryCheckout) data-map-config="{{ json_encode($country) }}" @endif data-initial-mode="{{ $manualAddressMode ? 'manual' : 'map' }}" data-locating-text="{{ __('store.location_loading') }}" data-success-text="{{ __('store.location_selected') }}" data-error-text="{{ __('store.location_error') }}" data-select-text="{{ __('store.select_map_location') }}" data-address-prefix="{{ __('store.map_location') }}">
                 <div class="checkout-location-heading"><strong>{{ __('store.delivery_location') }}</strong><small>{{ __('store.delivery_location_hint') }}</small></div>
                 <div class="checkout-map-panel" data-map-panel @if($manualAddressMode) hidden @endif>
+                    @if($deliveryCheckout)
+                        <dialog class="checkout-details-dialog delivery-country-dialog" data-map-country-dialog
+                            aria-labelledby="delivery-country-dialog-title"
+                            data-message="{{ __('store-delivery.map_country_message', ['country' => ':country']) }}"
+                            data-countries="{{ json_encode(collect($deliveryMarkets)->map(fn ($market) => ['name' => __('admin.countries.'.$market['code']), 'places' => $market['places'], 'bounds' => $market['bounds']])) }}">
+                            <h2 id="delivery-country-dialog-title">{{ __('store-delivery.map_country_title') }}</h2>
+                            <p data-map-country-message></p>
+                            <div class="delivery-country-actions">
+                                <button type="button" class="location-mode-button" data-map-country-cancel autofocus>{{ __('store-delivery.cancel') }}</button>
+                                <button type="button" class="btn" data-map-country-apply>{{ __('store-delivery.map_country_apply') }}</button>
+                            </div>
+                        </dialog>
+                    @endif
                     <div class="checkout-location-map" data-location-map-canvas aria-label="{{ __('store.delivery_location') }}"></div>
                     <small class="map-selection-hint">{{ __('store.map_selection_hint') }}</small>
-                    <button class="location-mode-button" type="button" data-map-streets data-privacy="{{ __('store-delivery.tiles_notice') }}" data-failure="{{ __('store-delivery.tiles_fail') }}">{{ __('store-delivery.street') }}</button>
-                    <button class="location-mode-button" type="button" data-map-private hidden>{{ __('store-delivery.private_map') }}</button>
+                    <button class="location-mode-button" type="button" data-map-streets data-privacy="{{ __('store-delivery.tiles_notice') }}" data-failure="{{ __('store-delivery.tiles_fail') }}">{{ __($deliveryCheckout ? 'store-delivery.detailed_map' : 'store-delivery.street') }}</button>
+                    <button class="location-mode-button" type="button" data-map-private hidden>{{ __($deliveryCheckout ? 'store-delivery.map_overview' : 'store-delivery.private_map') }}</button>
                     <button class="location-mode-button" type="button" data-map-resolve data-privacy="{{ __('store-delivery.geocode_notice') }}" hidden>{{ __('store-delivery.geocode_action') }}</button>
                     <button class="location-picker-button" type="button" data-use-current-location><x-store-icon name="map-pin" size="19"/> {{ __('store.use_current_location') }}</button>
                     <p class="location-picker-status" data-location-status role="status"></p>
@@ -134,8 +152,7 @@
                 @else
                 <label><span>{{ __('store.emirate') }} *</span><select name="city" autocomplete="address-level2" required data-manual-input data-shipping-city @disabled(!$manualAddressMode)><option value="" disabled @selected(! old('city'))>{{ __('store.select_emirate') }}</option>@foreach(__('store.emirates') as $emirateValue => $emirateLabel)<option value="{{ $emirateValue }}" @selected(($deliveryCheckout ? $delivery['city'] : old('city')) === $emirateValue)>{{ $emirateLabel }}</option>@endforeach</select>@error('city')<small class="field-error">{{ $message }}</small>@enderror</label>
                 @endif
-                @if($deliveryCheckout)<label><span>{{ __('store-delivery.area') }}</span><input type="text" name="area" autocomplete="address-level3" maxlength="160" value="{{ $delivery['area'] ?? '' }}" data-manual-input @disabled(!$manualAddressMode)>@error('area')<small class="field-error">{{ $message }}</small>@enderror</label>@endif
-                <label><span>{{ __('store.address') }} *</span><textarea name="address" autocomplete="street-address" placeholder="{{ __('store.manual_address_placeholder') }}" required data-manual-input data-delivery-address @disabled(!$manualAddressMode)>{{ $deliveryCheckout ? $delivery['address'] : old('address') }}</textarea>@error('address')<small class="field-error">{{ $message }}</small>@enderror</label>
+                <label><span>{{ __($deliveryCheckout && $marketCode !== 'AE' ? 'store.delivery_area' : 'store.address') }} *</span><textarea name="address" autocomplete="street-address" maxlength="1000" placeholder="{{ __('store.manual_address_placeholder') }}" required data-manual-input data-delivery-address @disabled(!$manualAddressMode)>{{ $deliveryAddress }}</textarea>@error('address')<small class="field-error">{{ $message }}</small>@enderror</label>
                 <button class="location-mode-button" type="button" data-use-map-location>{{ __('store.choose_on_map') }}</button>
             </div>
             <label class="full"><span>{{ __('store.note') }}</span><textarea name="note" placeholder="{{ __('store.note_placeholder') }}">{{ $deliveryCheckout ? ($delivery['note'] ?? '') : old('note') }}</textarea>@error('note')<small class="field-error">{{ $message }}</small>@enderror</label>

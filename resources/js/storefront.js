@@ -1422,9 +1422,12 @@ if (locationPicker) {
     const streetsButton = locationPicker.querySelector('[data-map-streets]');
     const privateButton = locationPicker.querySelector('[data-map-private]');
     const lookupButton = locationPicker.querySelector('[data-map-resolve]');
+    const countryDialog = locationPicker.querySelector('[data-map-country-dialog]');
+    const deliveryCountries = JSON.parse(countryDialog?.dataset.countries || '{}');
     let streetTiles = null;
     let localPlaces = null;
     let currentPin = null;
+    let pendingCountry = null;
     let lastMapCity = '', lastMapAddress = '';
     function removeStreetTiles() {
         if (streetTiles) { streetTiles.off(); streetTiles.remove(); streetTiles = null; }
@@ -1462,6 +1465,44 @@ if (locationPicker) {
         return distance < nearest.distance ? { value: emirate.value, distance } : nearest;
     }, { value: '', distance: Number.POSITIVE_INFINITY }).value;
 
+    const nearbyCountry = (lat, lng) => {
+        const candidates = Object.entries(deliveryCountries).flatMap(([code, country]) =>
+            Object.values(country.places).map(([y, x]) => ({
+                code, distance: 111.2 * Math.hypot(y - lat, (x - lng) * Math.cos(y * Math.PI / 180)),
+            })).filter((place) => place.distance <= 15));
+        candidates.sort((a, b) => a.distance - b.distance);
+        const [closest, next] = candidates;
+        if (!closest || closest.distance > 12 || candidates.some((place) => place.code !== closest.code)
+            || (next && next.distance - closest.distance < 1)) return null;
+        const [[south, west], [north, east]] = deliveryCountries[closest.code].bounds;
+        return lat >= south && lat <= north && lng >= west && lng <= east ? closest.code : null;
+    };
+
+    countryDialog?.querySelector('[data-map-country-cancel]').addEventListener('click', () => countryDialog.close());
+    countryDialog?.addEventListener('close', () => {
+        if (!countryDialog.open) pendingCountry = null;
+    });
+    countryDialog?.querySelector('[data-map-country-apply]').addEventListener('click', (event) => {
+        if (!pendingCountry) return;
+        event.currentTarget.disabled = true;
+        const { code, lat, lng } = pendingCountry;
+        const change = document.createElement('form');
+        change.hidden = true;
+        change.method = 'POST';
+        change.action = form.dataset.confirmUrl;
+        const fields = { country: code, latitude: lat, longitude: lng, confirm_change: '1' };
+        for (const name of ['_token', 'storefront_market', 'cart_revision', 'contact_country', 'phone', 'note']) {
+            fields[name] = form.elements[name].value;
+        }
+        for (const [name, value] of Object.entries(fields)) {
+            const input = document.createElement('input');
+            Object.assign(input, { type: 'hidden', name, value });
+            change.append(input);
+        }
+        document.body.append(change);
+        change.submit();
+    });
+
     const dispatchShippingChange = () => {
         cityInput?.dispatchEvent(new Event('change', { bubbles: true }));
     };
@@ -1488,7 +1529,10 @@ if (locationPicker) {
         const showAddressFields = manualMode || selectedOnMap;
         if (manualFields) manualFields.hidden = !showAddressFields;
         manualInputs.forEach((input) => { input.disabled = !showAddressFields; });
-        if (!manualMode) requestAnimationFrame(() => map?.invalidateSize());
+        if (!manualMode) requestAnimationFrame(() => {
+            map?.invalidateSize();
+            if (marketMap && map && !streetTiles && !tilesFailed) showStreetTiles(false);
+        });
         dispatchShippingChange();
     };
 
@@ -1546,6 +1590,15 @@ if (locationPicker) {
         const lat = Number(latitude).toFixed(6);
         const lng = Number(longitude).toFixed(6);
         const mapUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+        const detected = nearbyCountry(Number(lat), Number(lng));
+        if (detected && detected !== marketMap.code) {
+            if (marker && currentPin) marker.setLatLng([currentPin.lat, currentPin.lng]);
+            pendingCountry = { code: detected, lat, lng };
+            countryDialog.querySelector('[data-map-country-message]').textContent =
+                countryDialog.dataset.message.replace(':country', deliveryCountries[detected].name);
+            if (!countryDialog.open) countryDialog.showModal();
+            return;
+        }
 
         selectedOnMap = true;
         if (marketMap) {
@@ -1598,6 +1651,26 @@ if (locationPicker) {
         }
     });
 
+    let tilesFailed = false;
+    function showStreetTiles(detailed) {
+        if (!map || manualMode) return;
+        removeStreetTiles();
+        localPlaces?.remove();
+        streetTiles = mapLibrary.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19, maxNativeZoom: detailed ? 19 : 11,
+            crossOrigin: 'anonymous', referrerPolicy: 'origin', updateWhenIdle: true, keepBuffer: 1,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
+        });
+        streetTiles.once('tileerror', () => {
+            tilesFailed = true;
+            removeStreetTiles();
+            if (status) status.textContent = streetsButton.dataset.failure;
+        });
+        streetsButton.hidden = detailed;
+        privateButton.hidden = !detailed;
+        streetTiles.addTo(map);
+    }
+
     const initializeMap = async () => {
         if (!mapCanvas) return;
         try {
@@ -1610,7 +1683,9 @@ if (locationPicker) {
                 center: marketMap?.center || [24.2, 54.5],
                 zoom: marketMap?.zoom || 7,
                 minZoom: 6,
-                maxBounds: marketMap ? L.latLngBounds(marketMap.bounds).pad(0.3) : [[21.5, 50.5], [27.5, 57.5]],
+                maxBounds: marketMap ? L.latLngBounds(marketMap.bounds).extend(
+                    Object.values(deliveryCountries).flatMap((country) => country.bounds)
+                ).pad(0.3) : [[21.5, 50.5], [27.5, 57.5]],
             });
             // The first view is local: the country, city dots and their labels came from this page.
             localPlaces = L.layerGroup().addTo(map);
@@ -1621,28 +1696,20 @@ if (locationPicker) {
                     .bindTooltip(text, { direction: 'top', permanent: false }).addTo(localPlaces);
             }
             streetsButton?.addEventListener('click', () => {
-                if (manualMode || streetTiles || !window.confirm(streetsButton.dataset.privacy)) return;
-                if (localPlaces) localPlaces.remove();
-                streetTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                    maxZoom: 19, crossOrigin: 'anonymous', referrerPolicy: 'origin', updateWhenIdle: true, keepBuffer: 1,
-                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
-                });
-                streetTiles.once('tileerror', () => {
-                    removeStreetTiles();
-                    if (status) status.textContent = streetsButton.dataset.failure;
-                });
-                streetsButton.hidden = true;
-                privateButton.hidden = false;
-                streetTiles.addTo(map);
+                if (!manualMode && window.confirm(streetsButton.dataset.privacy)) showStreetTiles(true);
             });
             privateButton?.addEventListener('click', () => {
-                removeStreetTiles();
+                if (marketMap) showStreetTiles(false);
+                else removeStreetTiles();
                 if (status) status.textContent = '';
             });
             map.on('click', ({ latlng }) => saveMapLocation(latlng.lat, latlng.lng, true));
 
+            if (marketMap && !manualMode) showStreetTiles(false);
             const previousLocation = addressInput?.value.match(/[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
-            if (previousLocation) saveMapLocation(previousLocation[1], previousLocation[2], true);
+            if (marketMap && form.elements.latitude.value && form.elements.longitude.value) {
+                saveMapLocation(form.elements.latitude.value, form.elements.longitude.value, true);
+            } else if (previousLocation) saveMapLocation(previousLocation[1], previousLocation[2], true);
         } catch {
             if (status) status.textContent = locationPicker.dataset.errorText;
             setMode('manual');

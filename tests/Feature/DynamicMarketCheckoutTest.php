@@ -94,18 +94,38 @@ class DynamicMarketCheckoutTest extends TestCase
         Http::assertNothingSent(); Mail::assertNothingSent(); Queue::assertNothingPushed(); Notification::assertNothingSent();
     }
 
-    public function test_noscript_checkout_confirms_destination_and_reviews_manual_district_and_address_without_a_pin(): void
+    public function test_map_country_change_requires_confirmation_and_requotes_for_the_verified_pin(): void
+    {
+        $this->choose('QA')->assertOk();
+        $marker = $this->marker();
+        $change = ['country'=>'AE', 'latitude'=>'25.2048', 'longitude'=>'55.2708', 'contact_country'=>'QA'];
+
+        $this->postJson(route('checkout.delivery.country'), $change + $marker)->assertConflict();
+        $this->postJson(route('checkout.delivery.country'), ['country'=>'OM', 'confirm_change'=>'1'] + $change + $marker)->assertConflict();
+        $this->assertSame('QA', session('storefront.country_choice'));
+
+        $page = $this->post(route('checkout.delivery.country'), ['confirm_change'=>'1'] + $change + $marker)->assertOk();
+        $this->assertSame('AE', session('storefront.country_choice'));
+        $this->assertSame('AED', $page->viewData('marketCartQuote')['currency']);
+        $this->assertSame('5.25', $page->viewData('marketCartQuote')['shipping']['fee']);
+        $this->assertSame('QA', $page->viewData('delivery')['contact_country']);
+        $this->assertSame('25.2048', $page->viewData('delivery')['latitude']);
+        $this->assertStringNotContainsString('25.2048', serialize(session()->all()));
+        $this->unchanged();
+    }
+
+    public function test_noscript_checkout_reviews_city_and_area_without_an_extra_district_field(): void
     {
         $page = $this->get('/checkout')->assertOk();
         $page->assertSee('manual-checkout-title')->assertSee('data-map-streets')->assertSee('data-map-resolve');
         $this->post(route('checkout.delivery.country'), ['country'=>'OM'] + $this->marker())->assertOk()
-            ->assertSee('data-manual-delivery-review')->assertSee('autocomplete="address-level3"', false);
+            ->assertSee('data-manual-delivery-review')->assertDontSee('name="area"', false);
         $data = ['delivery_country'=>'OM','contact_country'=>'QA','phone'=>'+97455123456',
-            'city'=>'Muscat','area'=>'Synthetic District','address'=>'Synthetic House','postal_code'=>'123'];
+            'city'=>'Muscat','address'=>'Synthetic District, House 12','postal_code'=>'123'];
         $review = $this->post(route('checkout.delivery.review'), $data + $this->marker())->assertOk();
         $this->assertTrue($review->viewData('deliveryReviewed'));
-        $this->assertSame('Synthetic District',$review->viewData('delivery')['area']);
-        $this->assertSame('Synthetic House',$review->viewData('delivery')['address']);
+        $this->assertNull($review->viewData('delivery')['area']);
+        $this->assertSame('Synthetic District, House 12',$review->viewData('delivery')['address']);
         $this->assertSame('OMR',$review->viewData('marketCartQuote')['currency']);
         $this->assertNull($review->viewData('deliveryMapsUrl'));
         $this->unchanged();

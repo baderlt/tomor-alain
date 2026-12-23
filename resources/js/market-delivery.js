@@ -1,5 +1,6 @@
 const form = document.querySelector('[data-delivery-review-form]');
 if (form) {
+    if (form.dataset.checkoutUrl) history.replaceState(null, '', form.dataset.checkoutUrl);
     const root = form.closest('[data-delivery-root]');
     const prefix = form.elements.contact_country;
     const submit = document.querySelector('button[form="checkout-order-form"]');

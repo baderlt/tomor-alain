@@ -19,9 +19,15 @@
                     @foreach($contactMarkets as $code => $meta)<option value="{{ $code }}" @selected($code === $contact)>{{ __('admin.countries.'.$code) }} ({{ $meta['prefix'] }})</option>@endforeach
                     </select></label>
                     <label><span>{{ __('store.phone') }} *</span><input name="phone" type="tel" autocomplete="tel" dir="ltr" required maxlength="40" value="{{ $delivery['phone'] }}"></label>
+                    @if($marketCode === 'AE')
+                    <label><span>{{ __('store.emirate') }} *</span><select name="city" required autocomplete="address-level2">
+                        <option value="" disabled @selected(!$delivery['city'])>{{ __('store.select_emirate') }}</option>
+                        @foreach(__('store.emirates') as $value => $label)<option value="{{ $value }}" @selected($delivery['city'] === $value)>{{ $label }}</option>@endforeach
+                    </select></label>
+                    @else
                     <label><span>{{ __('store.city') }} *</span><input name="city" required maxlength="120" autocomplete="address-level2" value="{{ $delivery['city'] }}"></label>
-                    <label><span>{{ __('store-delivery.area') }}</span><input name="area" maxlength="160" autocomplete="address-level3" value="{{ $delivery['area'] }}"></label>
-                    <label class="full"><span>{{ __('store.address') }} *</span><textarea name="address" autocomplete="street-address" maxlength="1000" required>{{ $delivery['address'] }}</textarea></label>
+                    @endif
+                    <label><span>{{ __($marketCode === 'AE' ? 'store.address' : 'store.delivery_area') }} *</span><textarea name="address" autocomplete="street-address" maxlength="1000" required>{{ $deliveryAddress }}</textarea></label>
                     <label><span>{{ __('store.postal_code') }}</span><input name="postal_code" maxlength="32" autocomplete="postal-code" value="{{ $delivery['postal_code'] }}"></label>
                     <label class="full"><span>{{ __('store.note') }}</span><textarea name="note" maxlength="1500">{{ $delivery['note'] ?? '' }}</textarea></label>
                 </div>

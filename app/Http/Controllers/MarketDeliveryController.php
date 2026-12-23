@@ -13,16 +13,29 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class MarketDeliveryController
 {
-    public function country(Request $r, MarketCheckout $checkout): Response
+    public function country(Request $r, MarketCheckout $checkout, DeliveryDetails $validator): Response
     {
         $body = $r->isJson() ? $r->json()->all() : $r->request->all();
         $m = MarketPreview::current($r);
         $target = $body['country'] ?? null;
         abort_unless(is_string($target) && in_array($target, array_column($m['choices'],'code'),true), 409, __('store-market.cart_changed'));
         $draft = $checkout->displayDraft($body);
+        $pin = null;
+        if (isset($body['latitude']) || isset($body['longitude'])) {
+            $pin = $validator->suggestedLocation($body['latitude'] ?? null, $body['longitude'] ?? null);
+            abort_unless($target !== $m['code'] && ($pin['country'] ?? null) === $target
+                && in_array($body['confirm_change'] ?? null, [true, 1, '1'], true), 409, __('store-market.cart_changed'));
+        }
         if ($target !== $m['code'] || ($r->session()->has('storefront.delivery_confirmed')
             && $target !== $r->session()->get('storefront.delivery_confirmed'))) {
             unset($draft['city'],$draft['latitude'],$draft['longitude'],$draft['location_country'],$draft['location_confirmed']);
+        }
+        if ($pin !== null) {
+            // A confirmed change starts with the selected pin and the new country's address.
+            unset($draft['address'], $draft['area'], $draft['postal_code']);
+            $draft['latitude'] = (string) $body['latitude'];
+            $draft['longitude'] = (string) $body['longitude'];
+            $draft['city'] = __('store-delivery.cities.'.$pin['city']);
         }
         $checkout->select($r,$target);
         return $this->respond($r,$checkout->data($r,$draft));
