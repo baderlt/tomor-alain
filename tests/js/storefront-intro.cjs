@@ -14,29 +14,37 @@ if (!/^http:\/\/(?:localhost|127\.0\.0\.1):[0-9]+$/.test(base)) throw Error('Loo
             page.setDefaultTimeout(12000);
             return page;
         };
-        const holdScripts = async page => {
+        const holdAsset = async (page, pattern) => {
             let release;
             const held = new Promise(resolve => { release = resolve; });
-            await page.route('**/build/assets/storefront-*.js', async route => {
+            await page.route(pattern, async route => {
                 await held;
                 await route.continue();
             });
             return release;
         };
         const first = await open();
-        const release = await holdScripts(first);
+        const release = await holdAsset(first, '**/build/assets/storefront-*.css');
         await first.goto(base + '/', { waitUntil: 'commit' });
         const intro = first.locator('#storefront-intro');
         await intro.waitFor({ state: 'visible' });
         await first.waitForFunction(() => document.querySelector('.storefront-intro-logo')?.naturalWidth > 0);
         assert.equal(await intro.locator('.storefront-intro-fill').evaluate(el => getComputedStyle(el).animationName), 'storefront-intro-fill');
+        await first.waitForLoadState('domcontentloaded');
+        await first.evaluate(async () => {
+            const hero = document.querySelector('.premium-slide.active img');
+            await hero?.decode?.().catch(() => {});
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
+        assert.equal(await intro.isVisible(), true, 'HTML and hero ready while screen CSS is still pending');
         release();
         await intro.waitFor({ state: 'hidden' });
+        assert.equal(await first.locator('[data-intro-stylesheet]').getAttribute('media'), 'all');
         await first.goto(base + '/products');
         assert.equal(await intro.isVisible(), false);
 
         const slow = await open({ reducedMotion: 'reduce' });
-        const unblock = await holdScripts(slow);
+        const unblock = await holdAsset(slow, '**/build/assets/storefront-*.css');
         await slow.addInitScript(() => {
             new MutationObserver((_, observer) => {
                 const screen = document.getElementById('storefront-intro');
@@ -49,7 +57,7 @@ if (!/^http:\/\/(?:localhost|127\.0\.0\.1):[0-9]+$/.test(base)) throw Error('Loo
             }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
         });
         try {
-            await slow.goto(base + '/products', { waitUntil: 'commit' });
+            await slow.goto(base + '/', { waitUntil: 'commit' });
             await slow.locator('#storefront-intro').waitFor({ state: 'visible' });
             assert.equal(await slow.locator('.storefront-intro-fill').evaluate(el => getComputedStyle(el).animationName), 'none');
             await slow.waitForFunction(() => window.introElapsed !== undefined);

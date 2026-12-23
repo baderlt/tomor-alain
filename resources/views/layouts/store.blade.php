@@ -3,6 +3,7 @@
 <head>
     @php
         $preview = $marketPreview ?? false;
+        $showIntro = $preview && config('app.storefront_intro');
         $canBuy = !$preview || ($marketCanBuy ?? false);
         $showPicker = $preview && !empty($marketChoices);
         $cartMarket = $marketCartPreview ?? false;
@@ -29,6 +30,9 @@
     @if($ogImage)<meta property="og:image" content="{{ $ogImage }}">@endif
     @if(! empty($storeSettings['favicon']))<link rel="icon" href="{{ asset('storage/'.$storeSettings['favicon']) }}">@endif
     {{-- Critical foundation stays inline so a stale CDN asset cannot expose an unstyled page during deployment. --}}
+    @if($showIntro)
+        @include('partials.storefront-intro', ['introSection' => 'head'])
+    @endif
     <style>
         :root{--primary:{{ $storeSettings['primary_color'] ?? '#d99a16' }};--secondary:{{ $storeSettings['secondary_color'] ?? '#ffbf2f' }};--font:"{{ $storeSettings['font_family'] ?? 'Tajawal' }}","Segoe UI",Arial,sans-serif;--ink:#171510;--muted:#746f65;--line:#e9e3d8;--paper:#fff;--warm:#faf7f0;--danger:#bb2c2c;--radius:18px;--shadow:0 18px 50px rgba(43,33,14,.09)}
         *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:var(--ink);font-family:var(--font);background:#fff;line-height:1.6}a{color:inherit;text-decoration:none}img{max-width:100%;display:block}button,input,select,textarea{font:inherit}button{cursor:pointer}.container{width:min(1180px,calc(100% - 32px));margin-inline:auto}h1,h2,h3,p{margin-top:0}h1,h2,h3{line-height:1.2}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:linear-gradient(120deg,var(--primary),var(--secondary));font-weight:800}.flash{margin-top:18px;border-radius:12px;padding:13px 18px}.flash.success{background:#e8f7ec;color:#1d6a31}.flash.error{background:#fff0ef;color:#9f2020}.flash ul{margin:0;padding-inline-start:20px}
@@ -47,7 +51,7 @@
     @stack('preload')
     @if(request()->routeIs('home'))
         {{-- Home has its above-the-fold layout inline; load the remaining design layer without blocking LCP. --}}
-        <link rel="stylesheet" href="{{ Vite::asset('resources/css/storefront.css') }}" media="print" fetchpriority="low" onload="this.media='all';this.onload=null">
+        <link rel="stylesheet" href="{{ Vite::asset('resources/css/storefront.css') }}" media="print" fetchpriority="low" onload="this.media='all';this.onload=null" @if($showIntro) data-intro-stylesheet @endif>
         <noscript><link rel="stylesheet" href="{{ Vite::asset('resources/css/storefront.css') }}"></noscript>
     @else
         @vite('resources/css/storefront.css')
@@ -57,8 +61,8 @@
     @if(!$preview) @include('partials.meta-pixel') @endif
 </head>
 <body class="storefront @yield('body_class')" @if($cartMarket) data-cart-market data-cart-review-url="{{ route('cart.index') }}" data-cart-stale-text="{{ __('store-cart-market.stale') }}" data-cart-review-text="{{ __('store-cart-market.review_cart') }}" @endif @if($preview) data-market-code="{{ $marketCode }}" @endif data-product-fallback-image="{{ asset('images/product-fallback.svg') }}" data-cart-error="{{ __('store.cart_request_failed') }}" data-loading-label="{{ __('store.working') }}">
-    @if($preview && config('app.storefront_intro'))
-        @include('partials.storefront-intro')
+    @if($showIntro)
+        @include('partials.storefront-intro', ['introSection' => 'body'])
     @endif
     <a class="skip-link" href="#main-content">{{ __('store.skip_to_content') }}</a>
     @if(!$preview && app(\App\Services\MetaTracking::class)->enabled())

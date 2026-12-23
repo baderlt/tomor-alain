@@ -1,3 +1,4 @@
+@if($introSection === 'head')
 <style>
     #storefront-intro[hidden] { display: none; }
     .storefront-intro {
@@ -32,6 +33,7 @@
         .storefront-intro-fill { animation: none; transform: scaleX(.65); }
     }
 </style>
+@else
 <div id="storefront-intro" class="storefront-intro" hidden aria-hidden="true">
     <div class="storefront-intro-content">
         <img class="storefront-intro-logo" width="96" height="96" alt="تمور العين الفاخرة"
@@ -61,9 +63,16 @@
 
         document.addEventListener('DOMContentLoaded', async () => {
             if (intro.hidden) return;
+            const stylesheet = document.querySelector('[data-intro-stylesheet]');
+            // The home page loads its main CSS as print media, then enables it for the screen.
+            const stylesReady = stylesheet?.media === 'print' ? new Promise(resolve => {
+                stylesheet.addEventListener('load', resolve, { once: true });
+            }) : Promise.resolve();
             const hero = document.querySelector('.premium-slide.active img');
-            try { await hero?.decode?.(); } catch { /* The page can render without the hero image. */ }
-            dismiss();
+            const heroReady = hero?.decode?.().catch(() => {});
+            await Promise.all([stylesReady, heroReady]);
+            requestAnimationFrame(() => requestAnimationFrame(dismiss));
         }, { once: true });
     })();
 </script>
+@endif
