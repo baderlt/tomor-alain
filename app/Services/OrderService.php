@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Country;
 use App\Models\Order;
 use App\Models\PaymentMethod;
 use App\Models\Product;
@@ -25,7 +26,7 @@ class OrderService
     public function create(array $customer, string $idempotencyKey): Order
     {
         if ($existing = Order::query()->where('idempotency_key', $idempotencyKey)->first()) {
-            return $existing;
+            return $this->legacyResult($existing);
         }
 
         $rawItems = $this->cart->raw();
@@ -75,6 +76,15 @@ class OrderService
                 $paymentFeePercentage = PaymentMethodFee::percentage($paymentMethod);
                 $paymentFee = PaymentMethodFee::amount($subtotal, $paymentFeePercentage);
                 $currency = Setting::currencyCode();
+                // The current checkout only serves the UAE. Never infer a country for old orders.
+                unset($customer['delivery_country_code']);
+                if (config('app.multi_country')) {
+                    $country = Country::active()->whereKey(Country::DEFAULT_CODE)->where('currency', $currency)->first();
+                    if (! $country) {
+                        throw ValidationException::withMessages(['cart' => __('store.payment_unavailable')]);
+                    }
+                    $customer['delivery_country_code'] = $country->code;
+                }
                 if (in_array($customer['payment_method'], ['tabby', 'tamara'], true) && ! $paymentMethod) {
                     throw ValidationException::withMessages(['payment_method' => __('store.payment_unavailable')]);
                 }
@@ -135,11 +145,28 @@ class OrderService
         } catch (QueryException $exception) {
             $existing = Order::query()->where('idempotency_key', $idempotencyKey)->first();
             if ($existing) {
-                return $existing;
+                return $this->legacyResult($existing);
             }
 
             throw $exception;
         }
+    }
+
+    /** A staged market key can never act as a public legacy checkout receipt, even after toggling the flag off. */
+    private function legacyResult(Order $order): Order
+    {
+        // Presence of any non-null snapshot is enough; don't decrypt private historical details here.
+        if ($order->getRawOriginal('market_order_snapshot') !== null) {
+            $headers = ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer'];
+            $message = __('store-market.cart_changed');
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(
+                request()->expectsJson()
+                    ? response()->json(['code' => 'market_order_conflict', 'message' => $message], 409, $headers)
+                    : response($message, 409, $headers)
+            );
+        }
+
+        return $order;
     }
 
     public function releaseFailedTabbyOrder(Order $order): void

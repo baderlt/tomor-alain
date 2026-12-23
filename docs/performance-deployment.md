@@ -16,6 +16,8 @@ For Nginx also set client_max_body_size to 128m. On Apache/cPanel set the PHP va
 
 ## Exact deployment
 
+For any multi-country version, first complete the [release gates and verified backup/restore rehearsal](multi-country-release-gates.md). The commands below are not authorization to modify production or enable private preview features.
+
 ```bash
 composer install --no-dev --optimize-autoloader
 npm ci

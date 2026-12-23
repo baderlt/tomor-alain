@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'country_choice_unavailable' => 'Sélectionnez un pays actuellement disponible.',
     'postal_code' => 'Code postal',
     'home' => 'Accueil', 'products' => 'Produits', 'categories' => 'Catégories', 'contact' => 'Contact', 'cart' => 'Panier',
     'search' => 'Rechercher un produit…', 'search_button' => 'Rechercher', 'shop_now' => 'Découvrir', 'featured' => 'Produits vedettes', 'latest' => 'Nouveautés',
@@ -14,6 +15,8 @@ return [
     'phone_country' => 'Émirats arabes unis',
     'phone_hint' => 'Saisissez votre numéro mobile émirati, par exemple 50 123 4567.',
     'phone_invalid' => 'Saisissez un numéro mobile émirati valide commençant par 50, 52, 54, 55, 56 ou 58 (9 chiffres sans +971).',
+    'confirm_market_change' => 'Changer de pays effacera les informations de livraison. Continuer ?',
+    'delivery_area' => 'Quartier',
     'emirates' => ['أبوظبي' => 'Abou Dabi', 'دبي' => 'Dubaï', 'الشارقة' => 'Charjah', 'عجمان' => 'Ajman', 'أم القيوين' => 'Oumm al-Qaïwaïn', 'رأس الخيمة' => 'Ras el-Khaïmah', 'الفجيرة' => 'Fujaïrah', 'العين' => 'Al Aïn'],
     'delivery_location' => 'Lieu de livraison', 'delivery_location_hint' => 'Utilisez votre position actuelle pour faciliter la livraison.', 'use_current_location' => 'Utiliser ma position actuelle',
     'location_loading' => 'Localisation en cours…', 'location_selected' => 'Votre position a été sélectionnée.', 'location_error' => 'Position introuvable. Saisissez manuellement l’adresse et le numéro du bâtiment.',

@@ -59,6 +59,7 @@ return [
     | not accidentally crawled. Enable it explicitly on the production store.
     */
     'allow_indexing' => (bool) env('STORE_ALLOW_INDEXING', false),
+    'multi_country' => filter_var(env('STORE_MULTI_COUNTRY', false), FILTER_VALIDATE_BOOLEAN),
 
     /*
     |--------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 @php
-    $currency = $order->currency ?: 'MAD';
+    $currency = $order->currency ?: __('reporting.unknown_currency');
     $adminUrl = route('admin.orders.show', $order);
     $isRtl = app()->getLocale() === 'ar';
     $textStart = $isRtl ? 'right' : 'left';
@@ -20,7 +20,7 @@
                         <td style="padding:26px 28px;background:#17120a;color:#ffffff;">
                             <p style="margin:0 0 8px;color:#f6bd37;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;">{{ __('admin.new_order') }}</p>
                             <h1 style="margin:0;font-size:26px;line-height:1.25;">{{ $order->number }}</h1>
-                            <p style="margin:8px 0 0;color:#f4ead8;">{{ $order->created_at?->format('d/m/Y H:i') }} · {{ __('admin.total') }}: {{ number_format((float) $order->total, 2) }} {{ $currency }}</p>
+                            <p style="margin:8px 0 0;color:#f4ead8;">{{ $order->created_at?->format('d/m/Y H:i') }} · {{ __('admin.total') }}: {{ \App\Support\AdminOrderDisplay::amount($order->total, $order->currency) }} {{ $currency }}</p>
                         </td>
                     </tr>
                     <tr>
@@ -63,10 +63,10 @@
                                                 @if($item->sku)
                                                     <br><span style="color:#9a8b77;font-size:12px;">{{ __('admin.sku') }}: {{ $item->sku }}</span>
                                                 @endif
-                                                <br><span style="color:#7a6b58;font-size:12px;">{{ __('admin.unit_price') }}: {{ number_format((float) $item->unit_price, 2) }} {{ $currency }}</span>
+                                                <br><span style="color:#7a6b58;font-size:12px;">{{ __('admin.unit_price') }}: {{ \App\Support\AdminOrderDisplay::amount($item->unit_price, $order->currency) }} {{ $currency }}</span>
                                             </td>
                                             <td align="center" style="padding:13px 12px;border-bottom:1px solid #f2eadc;">{{ $item->quantity }}</td>
-                                            <td align="{{ $textEnd }}" style="padding:13px 12px;border-bottom:1px solid #f2eadc;"><strong>{{ number_format((float) $item->line_total, 2) }} {{ $currency }}</strong></td>
+                                            <td align="{{ $textEnd }}" style="padding:13px 12px;border-bottom:1px solid #f2eadc;"><strong>{{ \App\Support\AdminOrderDisplay::amount($item->line_total, $order->currency) }} {{ $currency }}</strong></td>
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -76,10 +76,10 @@
                                 <tr>
                                     <td align="{{ $textEnd }}">
                                         <table role="presentation" cellspacing="0" cellpadding="0" style="min-width:260px;">
-                                            <tr><td style="padding:5px 0;color:#7a6b58;">{{ __('admin.subtotal') }}</td><td align="{{ $textEnd }}" style="padding:5px 0;">{{ number_format((float) $order->subtotal, 2) }} {{ $currency }}</td></tr>
-                                            <tr><td style="padding:5px 0;color:#7a6b58;">{{ __('admin.shipping') }}</td><td align="{{ $textEnd }}" style="padding:5px 0;">{{ number_format((float) $order->shipping_total, 2) }} {{ $currency }}</td></tr>
-                                            <tr><td style="padding:5px 0;color:#7a6b58;">{{ __('admin.discount') }}</td><td align="{{ $textEnd }}" style="padding:5px 0;">{{ number_format((float) $order->discount_total, 2) }} {{ $currency }}</td></tr>
-                                            <tr><td style="padding:12px 0 0;font-size:18px;font-weight:700;border-top:1px solid #eee4d2;">{{ __('admin.total') }}</td><td align="{{ $textEnd }}" style="padding:12px 0 0;font-size:18px;font-weight:700;border-top:1px solid #eee4d2;">{{ number_format((float) $order->total, 2) }} {{ $currency }}</td></tr>
+                                            <tr><td style="padding:5px 0;color:#7a6b58;">{{ __('admin.subtotal') }}</td><td align="{{ $textEnd }}" style="padding:5px 0;">{{ \App\Support\AdminOrderDisplay::amount($order->subtotal, $order->currency) }} {{ $currency }}</td></tr>
+                                            <tr><td style="padding:5px 0;color:#7a6b58;">{{ __('admin.shipping') }}</td><td align="{{ $textEnd }}" style="padding:5px 0;">{{ \App\Support\AdminOrderDisplay::amount($order->shipping_total, $order->currency) }} {{ $currency }}</td></tr>
+                                            <tr><td style="padding:5px 0;color:#7a6b58;">{{ __('admin.discount') }}</td><td align="{{ $textEnd }}" style="padding:5px 0;">{{ \App\Support\AdminOrderDisplay::amount($order->discount_total, $order->currency) }} {{ $currency }}</td></tr>
+                                            <tr><td style="padding:12px 0 0;font-size:18px;font-weight:700;border-top:1px solid #eee4d2;">{{ __('admin.total') }}</td><td align="{{ $textEnd }}" style="padding:12px 0 0;font-size:18px;font-weight:700;border-top:1px solid #eee4d2;">{{ \App\Support\AdminOrderDisplay::amount($order->total, $order->currency) }} {{ $currency }}</td></tr>
                                         </table>
                                     </td>
                                 </tr>

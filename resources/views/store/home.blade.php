@@ -38,8 +38,8 @@
                             @endif
                             <p>{{ $banner->localized('subtitle') ?: $heroSubtitle }}</p>
                             <div class="hero-actions">
-                                <a class="btn" href="{{ $banner->button_link ?: route('products.index') }}">{{ $banner->localized('button_text') ?: __('store.discover_collection') }} <x-store-icon name="arrow" size="18"/></a>
-                                <a class="hero-secondary-link" href="{{ route('products.index') }}">{{ __('store.products') }}</a>
+                                <a class="btn" href="{{ $banner->button_link ?: \App\Support\MarketLinks::route('products.index') }}">{{ $banner->localized('button_text') ?: __('store.discover_collection') }} <x-store-icon name="arrow" size="18"/></a>
+                                <a class="hero-secondary-link" href="{{ \App\Support\MarketLinks::route('products.index') }}">{{ __('store.products') }}</a>
                             </div>
                         </div>
                     </article>
@@ -65,7 +65,7 @@
                     <span class="section-kicker">{{ __('store.new_collection') }}</span>
                     <h1>{{ $heroTitle }}</h1>
                     <p>{{ $heroSubtitle }}</p>
-                    <a class="btn" href="{{ route('products.index') }}">{{ __('store.shop_now') }} <x-store-icon name="arrow" size="18"/></a>
+                    <a class="btn" href="{{ \App\Support\MarketLinks::route('products.index') }}">{{ __('store.shop_now') }} <x-store-icon name="arrow" size="18"/></a>
                 </div>
             </div>
         </div>
@@ -77,11 +77,11 @@
     <div class="container">
         <header class="modern-section-heading">
             <div><span class="section-kicker">{{ __('store.collection_label') }}</span><h2>{{ $categorySection->localized('title') ?: __('store.browse_categories') }}</h2></div>
-            <a href="{{ route('products.index') }}">{{ __('store.all_categories') }} <x-store-icon name="arrow" size="17"/></a>
+            <a href="{{ \App\Support\MarketLinks::route('products.index') }}">{{ __('store.all_categories') }} <x-store-icon name="arrow" size="17"/></a>
         </header>
         <div class="modern-category-grid">
             @foreach($categories as $category)
-                <a class="modern-category-card" href="{{ route('products.index') }}#category-{{ $category->slug }}">
+                <a class="modern-category-card" href="{{ \App\Support\MarketLinks::route('products.index') }}#category-{{ $category->slug }}">
                     <div class="modern-category-media">
                         @if($category->image)
                             <x-responsive-image :path="$category->image" :alt="$category->localized('name')" :width="480" :height="388" :widths="[160, 480, 800]" sizes="(max-width: 560px) 46vw, (max-width: 1080px) 50vw, 300px" />
@@ -105,9 +105,9 @@
     <div class="container">
         <header class="modern-section-heading">
             <div><span class="section-kicker">{{ __('store.selected_for_you') }}</span><h2>{{ __('store.best_sellers') }}</h2></div>
-            <a href="{{ route('products.index') }}">{{ __('store.products') }} <x-store-icon name="arrow" size="17"/></a>
+            <a href="{{ \App\Support\MarketLinks::route('products.index') }}">{{ __('store.products') }} <x-store-icon name="arrow" size="17"/></a>
         </header>
-        <div class="modern-product-grid">@foreach($featuredProducts as $product)<x-product-card :product="$product" :cart-items="$cartItems"/>@endforeach</div>
+        <div class="modern-product-grid">@foreach($featuredProducts as $product)<x-product-card :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :market-cart-preview="$marketCartPreview ?? false" :market-cart-can-edit="$marketCartCanEdit ?? false" :market-code="$marketCode ?? null" :market-cart-quote="$marketCartQuote ?? []" :offer="$marketOffers[$product->id] ?? null" :product="$product" :cart-items="$cartItems"/>@endforeach</div>
     </div>
 </section>
 @endif
@@ -127,14 +127,14 @@
                         @if($middleBanner->localized('subtitle'))<p>{{ $middleBanner->localized('subtitle') }}</p>@endif
                     </div>
                     @if($middleBanner->button_link || $middleBanner->localized('button_text'))
-                        <a class="btn btn-light" href="{{ $middleBanner->button_link ?: route('products.index') }}">{{ $middleBanner->localized('button_text') ?: __('store.discover_collection') }} <x-store-icon name="arrow" size="18"/></a>
+                        <a class="btn btn-light" href="{{ $middleBanner->button_link ?: \App\Support\MarketLinks::route('products.index') }}">{{ $middleBanner->localized('button_text') ?: __('store.discover_collection') }} <x-store-icon name="arrow" size="18"/></a>
                     @endif
                 </div>
             </article>
         @empty
             <div class="editorial-banner-inner">
                 <div><span class="section-kicker">{{ __('store.quality_products') }}</span><h2>{{ $heroTitle }}</h2><p>{{ $heroSubtitle ?: __('store.quality_products_text') }}</p></div>
-                <a class="btn btn-light" href="{{ route('products.index') }}">{{ __('store.discover_collection') }} <x-store-icon name="arrow" size="18"/></a>
+                <a class="btn btn-light" href="{{ \App\Support\MarketLinks::route('products.index') }}">{{ __('store.discover_collection') }} <x-store-icon name="arrow" size="18"/></a>
             </div>
         @endforelse
     </div>
@@ -152,9 +152,9 @@
     <div class="container">
         <header class="modern-section-heading">
             <div><span class="section-kicker">{{ __('store.new_collection') }}</span><h2>{{ $latestSection->localized('title') ?: __('store.latest') }}</h2></div>
-            <a href="{{ route('products.index', ['sort' => 'newest']) }}">{{ __('store.products') }} <x-store-icon name="arrow" size="17"/></a>
+            <a href="{{ \App\Support\MarketLinks::route('products.index', ['sort' => 'newest']) }}">{{ __('store.products') }} <x-store-icon name="arrow" size="17"/></a>
         </header>
-        <div class="modern-product-grid">@foreach($latestProducts as $product)<x-product-card :product="$product" :cart-items="$cartItems"/>@endforeach</div>
+        <div class="modern-product-grid">@foreach($latestProducts as $product)<x-product-card :market-preview="$marketPreview ?? false" :market-can-buy="$marketCanBuy ?? false" :market-cart-preview="$marketCartPreview ?? false" :market-cart-can-edit="$marketCartCanEdit ?? false" :market-code="$marketCode ?? null" :market-cart-quote="$marketCartQuote ?? []" :offer="$marketOffers[$product->id] ?? null" :product="$product" :cart-items="$cartItems"/>@endforeach</div>
     </div>
 </section>
 @endif

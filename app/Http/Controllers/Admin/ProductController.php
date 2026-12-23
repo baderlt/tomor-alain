@@ -3,15 +3,18 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ProductCountryPricesRequest;
 use App\Http\Requests\ProductRequest;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
+use App\Services\CountryPriceEdits;
 use App\Services\ImageService;
 use App\Services\ProductSearchService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -52,7 +55,8 @@ class ProductController extends Controller
 
     public function edit(Product $product): View
     {
-        $product->load(['images', 'variants']);
+        $prices = fn ($query) => $query->select('countries.code', 'countries.currency');
+        $product->load(['images', 'countryPrices' => $prices, 'variants.countryPrices' => $prices]);
 
         return view('admin.products.form', ['product' => $product, 'categories' => Category::orderBy('name_en')->get()]);
     }
@@ -62,6 +66,27 @@ class ProductController extends Controller
         $this->persist($request, $product, $images);
 
         return back()->with('success', __('admin.saved'));
+    }
+
+    public function updateCountryPrices(ProductCountryPricesRequest $request, Product $product, CountryPriceEdits $prices): RedirectResponse|Response
+    {
+        $data = $request->validated();
+        DB::transaction(function () use ($product, $data, $prices) {
+            $current = Product::query()->lockForUpdate()->findOrFail($product->getKey());
+            $prices->apply($current, $data['country_prices'] ?? [], 'country_prices');
+            $rows = $data['variants'] ?? [];
+            $variants = $current->variants()->whereKey(array_column($rows, 'id'))->orderBy('id')
+                ->lockForUpdate()->get()->keyBy('id');
+            foreach ($rows as $index => $row) {
+                if (! $variant = $variants->get($row['id'])) {
+                    throw ValidationException::withMessages(["variants.{$index}.id" => __('validation.exists', ['attribute' => 'variant'])]);
+                }
+                $prices->apply($variant, $row['country_prices'] ?? [], "variants.{$index}.country_prices");
+            }
+        });
+
+        return $request->expectsJson() ? response()->noContent()
+            : redirect()->route('admin.products.edit', $product)->with('success', __('admin.saved'));
     }
 
     public function destroy(Product $product, ImageService $images): RedirectResponse
@@ -101,7 +126,11 @@ class ProductController extends Controller
             }
 
             $savedProduct = DB::transaction(function () use ($request, $product, $newProductPaths, $newVariantPaths, &$obsoletePaths) {
-                $data = $request->safe()->except(['images', 'remove_images', 'primary_image_choice', 'variants', 'variant_groups']);
+                if ($product->exists) {
+                    $product = Product::query()->lockForUpdate()->findOrFail($product->getKey());
+                }
+                $data = $request->safe()->except(['images', 'remove_images', 'primary_image_choice', 'variants', 'variant_groups',
+                    'country_prices', 'country_price_form', 'country_price_form_complete']);
                 $data['has_variants'] = $request->boolean('has_variants');
                 $data['variant_groups'] = $data['has_variants']
                     ? $this->normalizeVariantGroups($request->input('variant_groups', []))
@@ -109,6 +138,8 @@ class ProductController extends Controller
                 $data['is_featured'] = $request->boolean('is_featured');
                 $data['is_active'] = $request->boolean('is_active');
                 $product->fill($data)->save();
+                $prices = app(CountryPriceEdits::class);
+                $prices->apply($product, $request->validated('country_prices', []), 'country_prices');
 
                 $removedImageIds = array_map('intval', (array) $request->input('remove_images', []));
                 foreach ($removedImageIds as $imageId) {
@@ -142,11 +173,12 @@ class ProductController extends Controller
                             ]);
                         }
 
-                        $variant = isset($variantData['id']) ? $product->variants()->find($variantData['id']) : $product->variants()->make();
+                        $variant = isset($variantData['id']) ? $product->variants()->lockForUpdate()->find($variantData['id']) : $product->variants()->make();
                         if (! $variant) {
-                            continue;
+                            throw ValidationException::withMessages(["variants.{$index}.id" => __('validation.exists', ['attribute' => 'variant'])]);
                         }
-                        unset($variantData['id'], $variantData['image']);
+                        $localPrices = $request->validated("variants.{$index}.country_prices", []);
+                        unset($variantData['id'], $variantData['image'], $variantData['country_prices']);
                         $variantData['is_active'] = (bool) ($variantData['is_active'] ?? false);
                         $variantData['option_values'] = $variantData['option_values'] ?? null;
                         $variantData['sort_order'] = $sortOrder++;
@@ -157,6 +189,7 @@ class ProductController extends Controller
                             $variantData['image'] = $newVariantPaths[(int) $index];
                         }
                         $variant->fill($variantData)->save();
+                        $prices->apply($variant, $localPrices, "variants.{$index}.country_prices");
                         $keptVariantIds[] = $variant->id;
                     }
                 }

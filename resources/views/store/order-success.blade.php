@@ -23,15 +23,15 @@
                             @endif
                         </span>
                         <span class="summary-item-copy">{{ $item->product_name }} @if($item->variant_name) — {{ $item->variant_name }} @endif × {{ $item->quantity }}</span>
-                        <strong>{{ number_format((float) $item->line_total, 2) }} {{ $order->currency }}</strong>
+                        <strong>{{ \App\Support\AdminOrderDisplay::amount($item->line_total, $order->currency ?? '') }} {{ $order->currency }}</strong>
                     </div>
                 @endforeach
                 @if((float) $order->payment_fee_amount > 0)
-                    <div><span>{{ __('store.subtotal') }}</span><strong>{{ number_format((float) $order->subtotal, 2) }} {{ $order->currency }}</strong></div>
-                    <div><span>{{ __('store.shipping') }}</span><strong>{{ number_format((float) $order->shipping_total, 2) }} {{ $order->currency }}</strong></div>
-                    <div><span>{{ __('store.payment_fee_label', ['provider' => __('store.payment_methods.'.$order->payment_method.'.name'), 'percentage' => number_format((float) $order->payment_fee_percentage, 2)]) }}</span><strong>{{ number_format((float) $order->payment_fee_amount, 2) }} {{ $order->currency }}</strong></div>
+                    <div><span>{{ __('store.subtotal') }}</span><strong>{{ \App\Support\AdminOrderDisplay::amount($order->subtotal, $order->currency ?? '') }} {{ $order->currency }}</strong></div>
+                    <div><span>{{ __('store.shipping') }}</span><strong>{{ \App\Support\AdminOrderDisplay::amount($order->shipping_total, $order->currency ?? '') }} {{ $order->currency }}</strong></div>
+                    <div><span>{{ __('store.payment_fee_label', ['provider' => __('store.payment_methods.'.$order->payment_method.'.name'), 'percentage' => number_format((float) $order->payment_fee_percentage, 2)]) }}</span><strong>{{ \App\Support\AdminOrderDisplay::amount($order->payment_fee_amount, $order->currency ?? '') }} {{ $order->currency }}</strong></div>
                 @endif
-                <div><span>{{ __('store.total') }}</span><strong>{{ number_format((float) $order->total, 2) }} {{ $order->currency }}</strong></div>
+                <div><span>{{ __('store.total') }}</span><strong>{{ \App\Support\AdminOrderDisplay::amount($order->total, $order->currency ?? '') }} {{ $order->currency }}</strong></div>
             </div>
             <a class="btn" href="{{ route('products.index') }}">{{ __('store.continue_shopping') }} <x-store-icon name="arrow" size="18"/></a>
         </div>

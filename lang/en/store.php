@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'country_choice_unavailable' => 'Choose a country that is currently available.',
     'postal_code' => 'Postal code',
     'home' => 'Home', 'products' => 'Products', 'categories' => 'Categories', 'contact' => 'Contact', 'cart' => 'Cart',
     'search' => 'Search products…', 'search_button' => 'Search', 'shop_now' => 'Shop now', 'featured' => 'Featured products', 'latest' => 'New arrivals',
@@ -14,6 +15,8 @@ return [
     'phone_country' => 'United Arab Emirates',
     'phone_hint' => 'Enter your UAE mobile number, for example 50 123 4567.',
     'phone_invalid' => 'Enter a valid UAE mobile number starting with 50, 52, 54, 55, 56 or 58 (9 digits without +971).',
+    'confirm_market_change' => 'Changing country will reset your delivery details. Continue?',
+    'delivery_area' => 'Area',
     'emirates' => ['أبوظبي' => 'Abu Dhabi', 'دبي' => 'Dubai', 'الشارقة' => 'Sharjah', 'عجمان' => 'Ajman', 'أم القيوين' => 'Umm Al Quwain', 'رأس الخيمة' => 'Ras Al Khaimah', 'الفجيرة' => 'Fujairah', 'العين' => 'Al Ain'],
     'delivery_location' => 'Delivery location', 'delivery_location_hint' => 'Use your current location to help us reach you easily.', 'use_current_location' => 'Use my current location',
     'location_loading' => 'Finding your location…', 'location_selected' => 'Your location was selected successfully.', 'location_error' => 'We could not find your location. Enter the address and building number manually.',

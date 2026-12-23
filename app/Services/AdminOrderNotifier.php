@@ -14,6 +14,10 @@ class AdminOrderNotifier
 
     public function notify(Order $order): void
     {
+        if (!\App\Services\Notifications\LegacyNotificationBoundary::allows($order)) {
+            return;
+        }
+
         $emails = User::query()->where('is_admin', true)->pluck('email')
             ->merge([
                 Setting::valueOf('order_notification_email'),

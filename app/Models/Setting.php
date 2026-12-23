@@ -38,12 +38,17 @@ class Setting extends Model
 
     public static function currencyCode(): string
     {
-        $configured = strtoupper(trim((string) static::valueOf('currency_code', '')));
+        return static::currencyCodeFrom(static::allCached());
+    }
+
+    public static function currencyCodeFrom(array $values): string
+    {
+        $configured = strtoupper(trim((string) ($values['currency_code'] ?? '')));
         if (preg_match('/^[A-Z]{3}$/', $configured)) {
             return $configured;
         }
 
-        return match (trim((string) static::valueOf('currency', 'MAD'))) {
+        return match (trim((string) ($values['currency'] ?? 'MAD'))) {
             'AED', 'د.إ' => 'AED',
             'MAD', 'DH', 'د.م', 'د.م.' => 'MAD',
             'EUR', '€' => 'EUR',

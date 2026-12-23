@@ -1,6 +1,7 @@
 @props(['name', 'size' => 20])
 @php
     $paths = [
+        'globe' => '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
         'plus' => '<path d="M12 5v14M5 12h14"/>',
         'dashboard' => '<rect x="3" y="3" width="7" height="8" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="15" width="7" height="6" rx="2"/>',
         'search' => '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',

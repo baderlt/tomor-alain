@@ -58,8 +58,8 @@ class SendAdminWhatsAppOrderNotification implements ShouldBeUnique, ShouldQueue
         }
 
         Cache::lock('order-notification:'.$this->uniqueId(), 30)->block(5, function () use ($twilio): void {
-            $order = Order::query()->with('items')->find($this->orderId);
-            if (! $order) {
+            $order = \App\Services\Notifications\LegacyNotificationBoundary::orders()->with('items')->find($this->orderId);
+            if (! $order || !\App\Services\Notifications\LegacyNotificationBoundary::allows($order)) {
                 return;
             }
 
@@ -117,7 +117,7 @@ class SendAdminWhatsAppOrderNotification implements ShouldBeUnique, ShouldQueue
         Log::error('Admin Twilio WhatsApp notification exhausted its retries.', [
             'order_id' => $this->orderId,
             'event' => $this->event,
-            'message' => $exception->getMessage(),
+            'code' => 'delivery_failed',
         ]);
     }
 }

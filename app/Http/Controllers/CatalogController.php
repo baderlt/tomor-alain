@@ -9,6 +9,7 @@ use App\Models\Setting;
 use App\Services\MetaEventData;
 use App\Services\MetaTracking;
 use App\Services\ProductSearchService;
+use App\Services\Storefront\MarketPreview;
 use App\Support\StorefrontCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -27,6 +28,10 @@ class CatalogController extends Controller
         $catalogProducts = $this->withListingDescriptions(Product::query()->active()->forCards()->with('quickAddVariant'))
             ->latest()
             ->get();
+        $bestSellers = $this->bestSellers();
+        if (request()->attributes->has('market_preview_context')) {
+            MarketPreview::offers($catalogProducts->concat($bestSellers)->unique('id'));
+        }
         $productsByCategory = $catalogProducts->groupBy('category_id');
         $categorySections = $categories
             ->map(fn (Category $category) => [
@@ -42,22 +47,33 @@ class CatalogController extends Controller
             'categories' => $categories,
             'category' => null,
             'isSearchPage' => false,
-            'bestSellers' => $this->bestSellers(),
-        ]);
+            'bestSellers' => $bestSellers,
+        ] + MarketPreview::viewData(request()));
     }
 
     public function search(Request $request, ProductSearchService $search): View
     {
+        $market = $request->attributes->get('market_preview_context');
+        $scale = ($market['currency'] ?? null) === 'OMR' ? 3 : 2;
+        $amountRules = ['nullable', 'numeric', 'regex:/^\\d{1,10}(?:\\.\\d{1,'.$scale.'})?$/D'];
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:80'],
             'category' => ['nullable', 'string', 'max:190'],
             'sort' => ['nullable', 'in:price_asc,price_desc,newest'],
-        ]);
+        ] + ($market ? ['price_min' => $amountRules, 'price_max' => $request->filled('price_min')
+            ? [...$amountRules, 'gte:price_min'] : $amountRules] : []));
 
-        $products = $search->applySort(
-            $this->withListingDescriptions($search->storefrontQuery($validated)->with('quickAddVariant')),
-            $validated['sort'] ?? null
-        )->paginate(12)->withQueryString();
+        if ($market && (! $market['country'] || ! $market['base_aed'])) {
+            $products = new \Illuminate\Pagination\LengthAwarePaginator([], 0, 12, options: ['path' => $request->url()]);
+        } elseif ($market) {
+            $products = $search->marketSearch($validated, $market['country'])->withQueryString();
+        } else {
+            $products = $search->applySort(
+                $this->withListingDescriptions($search->storefrontQuery($validated)->with('quickAddVariant')),
+                $validated['sort'] ?? null
+            )->paginate(12)->withQueryString();
+        }
+        MarketPreview::offers($products->getCollection());
 
         return view('store.products.index', [
             'products' => $products,
@@ -66,7 +82,7 @@ class CatalogController extends Controller
             'isSearchPage' => true,
             'bestSellers' => collect(),
             'categorySections' => collect(),
-        ]);
+        ] + MarketPreview::viewData(request()));
     }
 
     public function category(Request $request, Category $category): View
@@ -76,15 +92,19 @@ class CatalogController extends Controller
             ->latest()
             ->paginate(12)
             ->withQueryString();
+        $bestSellers = $this->bestSellers();
+        if (request()->attributes->has('market_preview_context')) {
+            MarketPreview::offers($products->getCollection()->concat($bestSellers)->unique('id'));
+        }
 
         return view('store.products.index', [
             'products' => $products,
             'categories' => Category::active()->orderBy('sort_order')->get(),
             'category' => $category,
             'isSearchPage' => false,
-            'bestSellers' => $this->bestSellers(),
+            'bestSellers' => $bestSellers,
             'categorySections' => collect(),
-        ]);
+        ] + MarketPreview::viewData(request()));
     }
 
     public function show(Product $product): View
@@ -94,19 +114,26 @@ class CatalogController extends Controller
         $related = Product::active()->where('category_id', $product->category_id)->whereKeyNot($product->id)
             ->forCards()->take(4)->get();
 
-        app(MetaTracking::class)->record('ViewContent', fn () => app(MetaEventData::class)->displayedProduct($product));
+        MarketPreview::offers(collect([$product])->concat($related));
+        if (! request()->attributes->has('market_preview_context')) {
+            app(MetaTracking::class)->record('ViewContent', fn () => app(MetaEventData::class)->displayedProduct($product));
+        }
 
-        return view('store.products.show', compact('product', 'related'));
+        return view('store.products.show', compact('product', 'related') + MarketPreview::viewData(request()));
     }
 
     public function quickView(Product $product): View
     {
         abort_unless($product->is_active, 404);
         $product->load(['category', 'images', 'activeVariants']);
-        $currency = Setting::valueOf('currency', 'MAD');
+        MarketPreview::offers([$product]);
+        $market = MarketPreview::viewData(request());
+        $currency = $market === [] ? Setting::valueOf('currency', 'MAD') : $market['marketCurrency'];
 
-        return view('partials.product-quick-view-content', compact('product', 'currency') + [
-            'storefrontPaymentMethods' => app(\App\Services\StorefrontPaymentMethods::class)->quickPopup(),
+        return view('partials.product-quick-view-content', compact('product', 'currency') + $market + [
+            'storefrontPaymentMethods' => app(\App\Services\StorefrontPaymentMethods::class)->quickPopup(
+                $market === [] ? null : app(\App\Services\StorefrontPaymentMethods::class)->market($market)
+            ),
         ]);
     }
 
@@ -121,6 +148,18 @@ class CatalogController extends Controller
 
     private function bestSellers(): Collection
     {
+        if ($market = request()->attributes->get('market_preview_context')) {
+            $ranking = fn () => OrderItem::query()->join('orders', 'orders.id', '=', 'order_items.order_id')
+                ->join('products', 'products.id', '=', 'order_items.product_id')
+                ->where('products.is_active', true)->where('orders.status', '!=', 'cancelled')
+                ->groupBy('order_items.product_id')->orderByRaw('SUM(order_items.quantity) DESC')
+                ->orderByDesc('order_items.product_id')->limit(self::BEST_SELLERS_LIMIT)->pluck('order_items.product_id')->all();
+            $ids = $market['code'] ? Cache::remember(StorefrontCache::previewKey('best-sellers', $market['code'], app()->getLocale()),
+                now()->addMinutes(5), $ranking) : $ranking();
+            $cards = Product::query()->active()->forCards()->whereKey($ids)->get()->keyBy('id');
+
+            return collect($ids)->map(fn ($id) => $cards->get($id))->filter()->values();
+        }
         return Cache::remember(StorefrontCache::BEST_SELLERS_KEY, now()->addMinutes(5), function () {
             $sales = OrderItem::query()
                 ->select('order_items.product_id')

@@ -6,6 +6,7 @@ use App\Models\Banner;
 use App\Models\Category;
 use App\Models\HomepageSection;
 use App\Models\Product;
+use App\Services\Storefront\MarketPreview;
 use App\Support\StorefrontCache;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
@@ -14,6 +15,22 @@ class HomeController extends Controller
 {
     public function __invoke(): View
     {
+        if ($market = request()->attributes->get('market_preview_context')) {
+            $candidates = fn () => Product::active()->featured()->latest()->pluck('id')->all();
+            $ids = $market['code'] ? Cache::remember(
+                StorefrontCache::previewKey('featured', $market['code'], app()->getLocale()), now()->addMinutes(15), $candidates
+            ) : $candidates();
+            $payload = [
+                'banners' => Banner::visible()->where('position', 'home_hero')->orderBy('sort_order')->get(),
+                'middleBanners' => Banner::visible()->where('position', 'home_middle')->orderBy('sort_order')->get(),
+                'categories' => Category::active()->whereNull('parent_id')->withCount(['products' => fn ($q) => $q->active()])->orderBy('sort_order')->take(8)->get(),
+                'sections' => HomepageSection::where('is_active', true)->orderBy('sort_order')->get(),
+                'featuredProducts' => Product::active()->featured()->forCards()->whereKey($ids)->latest()->get(),
+            ];
+            MarketPreview::offers($payload['featuredProducts']);
+
+            return view('store.home', $payload + MarketPreview::viewData(request()));
+        }
         $payload = Cache::remember(StorefrontCache::HOME_KEY, now()->addMinutes(15), fn () => [
             'banners' => Banner::visible()->where('position', 'home_hero')->orderBy('sort_order')->get(),
             'middleBanners' => Banner::visible()->where('position', 'home_middle')->orderBy('sort_order')->get(),

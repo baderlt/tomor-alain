@@ -12,6 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: function (): void { require __DIR__.'/../routes/market-webhook.php'; },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [SetLocale::class]);
@@ -22,5 +23,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn (Request $request) => route('admin.dashboard'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->dontFlash(['country_credentials', 'twilio_to']);
+        $exceptions->render(function (\Illuminate\Validation\ValidationException $e, Request $r) {
+            if ($r->routeIs('checkout.*') && \App\Services\Storefront\MarketCheckout::enabled()) {
+                // A final COD validation/stock change must not flash phone, address or coordinates into old input.
+                return response()->json(['code'=>'delivery_validation_failed','errors'=>$e->errors()],422,
+                    ['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer','X-Robots-Tag'=>'noindex, nofollow']);
+            }
+            return null;
+        });
     })->create();

@@ -5,6 +5,8 @@ namespace App\Http\Requests;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Rules\SafeSourceImage;
+use App\Services\CountryPriceEdits;
+use Brick\Math\BigDecimal;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -19,6 +21,15 @@ class ProductRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        // Reject malformed/truncated editors before normalization can discard rows.
+        if (! is_array($this->input('variants', [])) || ! is_array($this->input('variant_groups', []))) {
+            return;
+        }
+        foreach ($this->input('variants', []) as $index => $row) {
+            if (! is_int($index) || ! is_array($row)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['variants' => __('validation.array', ['attribute' => 'variants'])]);
+            }
+        }
         $product = $this->route('product');
         $nameEn = trim((string) ($this->input('name_en') ?: $this->input('name_fr')));
         $nameAr = trim((string) $this->input('name_ar')) ?: $nameEn;
@@ -59,7 +70,7 @@ class ProductRequest extends FormRequest
             'seo_description_fr' => $this->input('seo_description_en', $this->input('seo_description_fr')),
             'sku' => $productSku,
             'stock' => $this->filled('stock') ? $this->input('stock') : 0,
-            'promo_price' => $this->validPromoPrice($this->input('promo_price'), $price),
+            'promo_price' => $this->countryPriceEditor() ? $this->input('promo_price') : $this->validPromoPrice($this->input('promo_price'), $price),
             'variant_groups' => $groups,
             'variants' => $variants,
         ]);
@@ -69,13 +80,19 @@ class ProductRequest extends FormRequest
     {
         $id = $this->route('product')?->id;
 
+        $amountFormat = $this->countryPriceEditor() ? ['regex:/^\d{1,10}(?:\.\d{1,2})?$/D'] : [];
+
         return [
+            ...CountryPriceEdits::rules('country_prices'),
+            ...CountryPriceEdits::rules('variants.*.country_prices'),
+            'country_price_form' => ['sometimes', 'in:1'],
+            'country_price_form_complete' => ['required_if:country_price_form,1', 'in:1'],
             'category_id' => ['required', 'exists:categories,id'],
             'name_ar' => ['required', 'string', 'max:190'], 'name_fr' => ['required', 'string', 'max:190'], 'name_en' => ['required', 'string', 'max:190'],
             'description_ar' => ['nullable', 'string'], 'description_fr' => ['nullable', 'string'], 'description_en' => ['nullable', 'string'],
             'slug' => ['nullable', 'alpha_dash', 'max:190', Rule::unique('products', 'slug')->ignore($id)],
             'sku' => ['required', 'string', 'max:100', Rule::unique('products', 'sku')->ignore($id)],
-            'price' => ['required', 'numeric', 'min:0'], 'promo_price' => ['nullable', 'numeric', 'min:0', 'lt:price'], 'stock' => ['required', 'integer', 'min:0'],
+            'price' => ['required', 'numeric', 'min:0', ...$amountFormat], 'promo_price' => ['nullable', 'numeric', 'min:0', 'lt:price', ...$amountFormat], 'stock' => ['required', 'integer', 'min:0'],
             'has_variants' => ['nullable', 'boolean'], 'is_featured' => ['nullable', 'boolean'], 'is_active' => ['nullable', 'boolean'],
             'images' => ['nullable', 'array', 'max:10'], 'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:51200', new SafeSourceImage],
             'remove_images' => ['nullable', 'array'], 'remove_images.*' => ['integer', 'exists:product_images,id'],
@@ -93,11 +110,12 @@ class ProductRequest extends FormRequest
             'variant_groups.*.values.*.label_fr' => ['required', 'string', 'max:100'],
             'variant_groups.*.values.*.label_en' => ['required', 'string', 'max:100'],
             'variants' => ['nullable', 'array', 'max:50'],
-            'variants.*.id' => ['nullable', 'integer'],
+            'variants.*.id' => ['bail', 'nullable', 'integer', 'distinct', Rule::prohibitedIf($id === null),
+                Rule::exists('product_variants', 'id')->where('product_id', $id)],
             'variants.*.name_ar' => ['required_with:variants', 'string', 'max:190'], 'variants.*.name_fr' => ['required_with:variants', 'string', 'max:190'], 'variants.*.name_en' => ['required_with:variants', 'string', 'max:190'],
             'variants.*.sku' => ['required_with:variants', 'string', 'max:100', 'distinct'],
-            'variants.*.price' => ['required_with:variants', 'numeric', 'min:0'],
-            'variants.*.promo_price' => ['nullable', 'numeric', 'min:0'],
+            'variants.*.price' => ['required_with:variants', 'numeric', 'min:0', ...$amountFormat],
+            'variants.*.promo_price' => ['nullable', 'numeric', 'min:0', ...$amountFormat],
             'variants.*.stock' => ['required_with:variants', 'integer', 'min:0'],
             'variants.*.image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:51200', new SafeSourceImage],
             'variants.*.is_active' => ['nullable', 'boolean'],
@@ -110,6 +128,9 @@ class ProductRequest extends FormRequest
     {
         return [
             function (Validator $validator) {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
                 $groups = array_values($this->input('variant_groups', []));
                 $groupKeys = [];
                 $allowedValues = [];
@@ -141,7 +162,7 @@ class ProductRequest extends FormRequest
                     $options = $variant['option_values'] ?? [];
                     $price = $variant['price'] ?? null;
                     $promoPrice = $variant['promo_price'] ?? null;
-                    if ($promoPrice !== null && $promoPrice !== '' && $price !== null && (float) $promoPrice >= (float) $price) {
+                    if ($promoPrice !== null && $promoPrice !== '' && $price !== null && BigDecimal::of((string) $promoPrice)->isGreaterThanOrEqualTo((string) $price)) {
                         $validator->errors()->add("variants.{$variantIndex}.promo_price", __('admin.promo_price_less_than_price'));
                     }
                     if ($groups !== []) {
@@ -165,6 +186,7 @@ class ProductRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'country_price_form_complete.required_if' => __('admin.country_price_form_incomplete'),
             'promo_price.lt' => __('admin.promo_price_less_than_price'),
             'images.max' => __('admin.maximum_product_images'),
             'images.*.image' => __('admin.image_invalid'),
@@ -280,7 +302,7 @@ class ProductRequest extends FormRequest
             $nameAr = trim((string) ($variant['name_ar'] ?? ''))
                 ?: ($labels['ar'] ?: $productNameAr ?: $nameEn);
             $variantPrice = ($variant['price'] ?? '') !== '' ? $variant['price'] : $productPrice;
-            $variantId = isset($variant['id']) && $variant['id'] !== '' ? (int) $variant['id'] : null;
+            $variantId = $variant['id'] ?? null;
             $sku = trim((string) ($variant['sku'] ?? ''));
 
             if ($sku === '') {
@@ -288,7 +310,7 @@ class ProductRequest extends FormRequest
                     $productSku,
                     array_values($options),
                     $variantPosition,
-                    $variantId,
+                    filter_var($variantId, FILTER_VALIDATE_INT) !== false ? (int) $variantId : null,
                     $usedSkus
                 );
             }
@@ -301,10 +323,11 @@ class ProductRequest extends FormRequest
                 'name_en' => $nameEn,
                 'sku' => $sku,
                 'price' => $variantPrice,
-                'promo_price' => $this->validPromoPrice(
+                'promo_price' => $this->countryPriceEditor() ? ($variant['promo_price'] ?? null) : $this->validPromoPrice(
                     $variant['promo_price'] ?? null,
                     $variantPrice
                 ),
+                ...(array_key_exists('country_prices', $variant) ? ['country_prices' => $variant['country_prices']] : []),
                 'stock' => ($variant['stock'] ?? '') !== '' ? $variant['stock'] : 0,
                 'image' => $variant['image'] ?? null,
                 'is_active' => $variant['is_active'] ?? false,
@@ -427,6 +450,12 @@ class ProductRequest extends FormRequest
         $value = trim((string) $value);
 
         return $value === '' ? null : $value;
+    }
+
+    private function countryPriceEditor(): bool
+    {
+        return $this->has('country_price_form') || $this->has('country_prices')
+            || collect($this->input('variants', []))->contains(fn ($row) => is_array($row) && array_key_exists('country_prices', $row));
     }
 
     private function validPromoPrice(mixed $promoPrice, mixed $regularPrice): mixed

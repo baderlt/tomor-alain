@@ -32,6 +32,10 @@ class MetaTracking
 
     public function checkout(Order $order): void
     {
+        if (\App\Services\Payments\LegacyPaymentBoundary::marked($order)) {
+            return;
+        }
+
         $this->safely(function () use ($order) {
             if (! $order->wasRecentlyCreated && ! MetaEvent::where('order_id', $order->id)->where('event_name', 'AddPaymentInfo')->exists()) {
                 return; // A retry of a historical checkout must not backfill conversions.
@@ -51,6 +55,10 @@ class MetaTracking
 
     public function purchase(Order $order): void
     {
+        if (\App\Services\Payments\LegacyPaymentBoundary::marked($order)) {
+            return;
+        }
+
         $this->safely(function () use ($order) {
             DB::afterCommit(function () use ($order) {
                 $this->safely(function () use ($order) {
@@ -73,6 +81,10 @@ class MetaTracking
 
     public function claimOrderBrowserEvents(Order $order): void
     {
+        if (\App\Services\Payments\LegacyPaymentBoundary::marked($order)) {
+            return;
+        }
+
         $this->safely(function () use ($order) {
             if (! session('meta.orders.'.$order->id)) {
                 return;

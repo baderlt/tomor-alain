@@ -1,3 +1,4 @@
+@use('App\Support\AdminOrderDisplay')
 <!DOCTYPE html>
 <html class="admin-document" lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
@@ -18,6 +19,7 @@
         'admin.pages.index' => ['file', __('admin.pages')],
         'admin.messages.index' => ['message', __('admin.messages')],
         'admin.settings.edit' => ['settings', __('admin.settings')],
+        'admin.countries.edit' => ['globe', __('admin.country_settings')],
         'admin.account.edit' => ['user', __('admin.admin_account')],
     ];
 @endphp
@@ -70,11 +72,11 @@
     <div class="admin-main">
         @php
             [$adminRecentOrders, $adminNewOrdersCount] = \Illuminate\Support\Facades\Cache::remember(
-                'admin.header.orders',
+                'admin.header.real-orders.v2',
                 now()->addSeconds(30),
                 fn () => [
-                    \App\Models\Order::query()->latest()->take(6)->get(),
-                    \App\Models\Order::query()->where('status', 'pending')->count(),
+                    \App\Support\AdminOrderReports::orders()->latest()->take(6)->get(),
+                    \App\Support\AdminOrderReports::orders()->where('status', 'pending')->count(),
                 ],
             );
         @endphp
@@ -104,7 +106,7 @@
                                     <strong>{{ $notificationOrder->number }}</strong>
                                     <small>{{ $notificationOrder->customer_name }} · {{ $notificationOrder->city }}</small>
                                 </span>
-                                <em>{{ number_format((float) $notificationOrder->total, 2) }} {{ $notificationOrder->currency }}</em>
+                                <em><bdi dir="ltr">{{ AdminOrderDisplay::amount($notificationOrder->total, $notificationOrder->currency) }} {{ $notificationOrder->currency }}</bdi></em>
                                 <small>{{ $notificationOrder->created_at->diffForHumans() }}</small>
                             </a>
                         @empty

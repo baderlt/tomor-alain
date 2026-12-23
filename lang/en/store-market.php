@@ -1,0 +1,28 @@
+<?php
+
+return [
+    'cart_repriced' => 'Your basket has been recalculated. Review the prices and delivery before continuing.',
+    'cart_changed' => 'Your cart or delivery country changed. Reload and review it before trying again.',
+    'cart_busy' => 'Another cart update is in progress. Try again shortly.',
+    'cart_temporarily_unavailable' => 'The cart is temporarily unavailable. Nothing was submitted.',
+    'test_order_saved' => 'Test order recorded. No payment or notification was sent.',
+    'filters' => 'Price filters',
+    'sort' => 'Sort by',
+    'newest' => 'Newest',
+    'price_asc' => 'Price: low to high',
+    'price_desc' => 'Price: high to low',
+    'price_min' => 'Minimum',
+    'price_max' => 'Maximum',
+    'apply' => 'Apply',
+    'country' => 'Country',
+    'choose' => 'Choose your country',
+    'selected' => 'Selected',
+    'error' => 'Could not change the country. Try again.',
+    'preview' => 'Browsing preview',
+    'preview_note' => 'Ordering is not available in this preview. You can still explore the catalog and compare prices.',
+    'unavailable' => 'Price unavailable',
+    'from' => 'From',
+    'offer' => 'Offer',
+    'back' => 'Browse products',
+    'view' => 'View product',
+];

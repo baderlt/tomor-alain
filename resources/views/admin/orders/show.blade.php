@@ -1,4 +1,5 @@
 @extends('layouts.admin')
+@use('App\Support\AdminOrderDisplay')
 
 @section('title', $order->number)
 
@@ -7,6 +8,9 @@
     <div class="order-command-bar">
         <a class="btn btn-secondary" href="{{ route('admin.orders.index') }}">← {{ __('admin.back_to_orders') }}</a>
         <div>
+            @if($canPreviewMarketNotifications ?? false)
+                <a class="btn btn-secondary" data-market-notice-link href="{{ route('admin.market-notifications.show', $order, false) }}">{{ __('market-notification-preview.title') }}</a>
+            @endif
             <a class="btn btn-secondary" href="tel:{{ $order->phone }}"><x-admin-icon name="phone" size="18"/> {{ __('admin.call_customer') }}</a>
             <a class="btn" href="{{ route('admin.orders.print', $order) }}" target="_blank" rel="noopener"><x-admin-icon name="print" size="18"/> {{ __('admin.invoice_print') }}</a>
         </div>
@@ -20,7 +24,7 @@
         </div>
         <div class="order-hero-total">
             <span>{{ __('admin.amount_to_collect') }}</span>
-            <strong>{{ number_format((float) $order->total, 2) }} {{ $order->currency }}</strong>
+            <strong><bdi dir="ltr">{{ AdminOrderDisplay::amount($order->total, $order->currency) }} {{ $order->currency }}</bdi></strong>
             <small>{{ strtoupper($order->payment_method) }} · {{ __('admin.status_labels.'.$order->payment_status) }}</small>
         </div>
     </section>
@@ -44,6 +48,10 @@
                     <article>
                         <small>{{ __('admin.phone') }}</small>
                         <strong><a href="tel:{{ $order->phone }}">{{ $order->phone }}</a></strong>
+                    </article>
+                    <article>
+                        <small>{{ __('admin.delivery_country') }}</small>
+                        <strong>{{ AdminOrderDisplay::country($order->delivery_country_code) }}</strong>
                     </article>
                     <article>
                         <small>{{ __('admin.city') }}</small>
@@ -99,27 +107,30 @@
                             </div>
                             <div>
                                 <small>{{ __('admin.price') }}</small>
-                                <strong>{{ number_format((float) $item->unit_price, 2) }} {{ $order->currency }}</strong>
+                                <strong>{{ AdminOrderDisplay::amount($item->unit_price, $order->currency) }} {{ $order->currency }}</strong>
                             </div>
                             <div>
                                 <small>{{ __('admin.total') }}</small>
-                                <strong>{{ number_format((float) $item->line_total, 2) }} {{ $order->currency }}</strong>
+                                <strong>{{ AdminOrderDisplay::amount($item->line_total, $order->currency) }} {{ $order->currency }}</strong>
                             </div>
                         </article>
                     @endforeach
                 </div>
 
                 <div class="modern-admin-totals">
-                    <div><span>{{ __('admin.subtotal') }}</span><strong>{{ number_format((float) $order->subtotal, 2) }} {{ $order->currency }}</strong></div>
-                    <div><span>{{ __('admin.shipping') }}</span><strong>{{ (float) $order->shipping_total > 0 ? number_format((float) $order->shipping_total, 2).' '.$order->currency : __('admin.free') }}</strong></div>
-                    @if((float) $order->payment_fee_amount > 0)<div><span>{{ __('admin.payment_fee_label', ['provider' => __('store.payment_methods.'.$order->payment_method.'.name'), 'percentage' => number_format((float) $order->payment_fee_percentage, 2)]) }}</span><strong>{{ number_format((float) $order->payment_fee_amount, 2) }} {{ $order->currency }}</strong></div>@endif
-                    <div><span>{{ __('admin.discount') }}</span><strong>{{ number_format((float) $order->discount_total, 2) }} {{ $order->currency }}</strong></div>
-                    <div class="grand-total"><span>{{ __('admin.total') }}</span><strong>{{ number_format((float) $order->total, 2) }} {{ $order->currency }}</strong></div>
+                    <div><span>{{ __('admin.subtotal') }}</span><strong>{{ AdminOrderDisplay::amount($order->subtotal, $order->currency) }} {{ $order->currency }}</strong></div>
+                    <div><span>{{ __('admin.shipping') }}</span><strong>{{ (float) $order->shipping_total > 0 ? AdminOrderDisplay::amount($order->shipping_total, $order->currency).' '.$order->currency : __('admin.free') }}</strong></div>
+                    @if((float) $order->payment_fee_amount > 0)<div><span>{{ __('admin.payment_fee_label', ['provider' => __('store.payment_methods.'.$order->payment_method.'.name'), 'percentage' => number_format((float) $order->payment_fee_percentage, 2)]) }}</span><strong>{{ AdminOrderDisplay::amount($order->payment_fee_amount, $order->currency) }} {{ $order->currency }}</strong></div>@endif
+                    <div><span>{{ __('admin.discount') }}</span><strong>{{ AdminOrderDisplay::amount($order->discount_total, $order->currency) }} {{ $order->currency }}</strong></div>
+                    <div class="grand-total"><span>{{ __('admin.total') }}</span><strong>{{ AdminOrderDisplay::amount($order->total, $order->currency) }} {{ $order->currency }}</strong></div>
                 </div>
             </section>
         </main>
 
         <aside class="order-side-panel">
+            @if($readOnlyPreview)
+                <p class="admin-card">{{ __('reporting.preview_readonly') }}</p>
+            @else
             <form class="admin-card admin-form status-form modern-status-form" method="POST" action="{{ route('admin.orders.update', $order) }}">
                 @csrf
                 @method('PATCH')
@@ -148,6 +159,7 @@
 
                 <button class="btn btn-wide" type="submit"><x-admin-icon name="save" size="18"/> {{ __('admin.save_status') }}</button>
             </form>
+            @endif
 
             <section class="admin-card order-timeline-card">
                 <h2><x-admin-icon name="list" size="19"/> {{ __('admin.summary') }}</h2>
