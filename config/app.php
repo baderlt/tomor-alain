@@ -60,6 +60,7 @@ return [
     */
     'allow_indexing' => (bool) env('STORE_ALLOW_INDEXING', false),
     'multi_country' => filter_var(env('STORE_MULTI_COUNTRY', false), FILTER_VALIDATE_BOOLEAN),
+    'storefront_intro' => filter_var(env('STORE_STOREFRONT_INTRO', false), FILTER_VALIDATE_BOOLEAN),
 
     /*
     |--------------------------------------------------------------------------

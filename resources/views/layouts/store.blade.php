@@ -57,6 +57,9 @@
     @if(!$preview) @include('partials.meta-pixel') @endif
 </head>
 <body class="storefront @yield('body_class')" @if($cartMarket) data-cart-market data-cart-review-url="{{ route('cart.index') }}" data-cart-stale-text="{{ __('store-cart-market.stale') }}" data-cart-review-text="{{ __('store-cart-market.review_cart') }}" @endif @if($preview) data-market-code="{{ $marketCode }}" @endif data-product-fallback-image="{{ asset('images/product-fallback.svg') }}" data-cart-error="{{ __('store.cart_request_failed') }}" data-loading-label="{{ __('store.working') }}">
+    @if($preview && config('app.storefront_intro'))
+        @include('partials.storefront-intro')
+    @endif
     <a class="skip-link" href="#main-content">{{ __('store.skip_to_content') }}</a>
     @if(!$preview && app(\App\Services\MetaTracking::class)->enabled())
         <noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id={{ config('meta.pixel_id') }}&amp;ev=PageView&amp;noscript=1"></noscript>
