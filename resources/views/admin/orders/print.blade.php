@@ -15,7 +15,7 @@
         * { box-sizing: border-box; }
         body { margin: 0; background: #f3f4f6; color: #111827; font-family: Arial, "Tajawal", sans-serif; }
         .print-toolbar { position: sticky; top: 0; z-index: 5; display: flex; justify-content: center; gap: 10px; padding: 12px; background: #111827; }
-        .print-toolbar button, .print-toolbar a { border: 0; border-radius: 999px; padding: 10px 18px; background: #d99a16; color: #111; font-weight: 800; text-decoration: none; cursor: pointer; }
+        .print-toolbar button, .print-toolbar a { border: 0; border-radius: 8px; padding: 10px 18px; background: #d99a16; color: #111; font-weight: 800; text-decoration: none; cursor: pointer; }
         .sheet { width: min(210mm, calc(100% - 24px)); min-height: 297mm; margin: 18px auto; padding: 12mm; background: #fff; box-shadow: 0 20px 60px rgba(15, 23, 42, .18); }
         .invoice-head { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: start; padding-bottom: 14px; border-bottom: 3px solid #111827; }
         .brand { display: flex; gap: 12px; align-items: center; }

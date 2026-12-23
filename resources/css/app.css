@@ -98,3 +98,11 @@
 .market-notice-facts dt{font-size:.85rem;color:#536375}.market-notice-facts dd{margin:.13rem 0 0;font-weight:600}
 .market-notice-event{border-block-start:1px solid #dde4eb;padding:1rem 0}.market-notice-template{border-inline-start:3px solid #bc870c;padding-inline-start:.8rem}
 @media(max-width:420px){.market-notice-facts{grid-template-columns:minmax(0,1fr)}}
+
+:is(.admin-body, .login-page, .market-notice-page) :is(
+    button, input[type="submit"], .btn, [role="button"], .pagination a,
+    .admin-sidebar nav a, .view-store, .admin-notifications summary, .admin-account-link,
+    .admin-language-switcher, .admin-language-switcher a, .settings-section-nav-link, .country-options a
+) {
+    border-radius: 8px;
+}
