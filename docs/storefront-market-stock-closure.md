@@ -1,0 +1,5 @@
+## Explicit inventory closure (offline staging only)
+
+A failed/cancelled individual payment attempt is still retryable and **never restocks** the order. For one definitive operator cancellation run `php artisan market-stock:close ORDER_ID cancelled` to inspect eligibility, then repeat with `--apply`. A pending unpaid COD order may be explicitly cancelled, not expired by a timer. To close an offline online-payment fixture as expired, use `expired` instead: the order must be pending, at least 24 hours old, with **all** simulated attempts conclusively failed/cancelled. Unknown, real-provider, ambiguous, paid, confirmed or fulfilled orders are never handled here. No scheduler activates this command automatically.
+
+Closure locks the order, attempts and original product/variant targets, restores quantities in one transaction and records a durable release marker. Repeats do not restock twice. A subsequently reconciled paid event on a closed order is held for manual review, not turned into a sale. An ineligible order or missing SKU must be investigated, not forced. Flags remain off outside isolated preview. Never point staging at production stock.

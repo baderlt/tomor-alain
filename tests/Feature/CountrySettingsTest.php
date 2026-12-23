@@ -141,11 +141,44 @@ class CountrySettingsTest extends TestCase
             'exchange_rate' => '0', 'tamara_enabled' => '1',
         ]))->assertSessionHasErrors(['shipping_fee', 'free_shipping_threshold', 'twilio_to', 'exchange_rate', 'tamara_enabled'])
             ->assertSessionMissing('_old_input.country_credentials');
-        $this->put($url, $this->payload(['myfatoorah_enabled' => '0']))->assertSessionHasErrors('myfatoorah_enabled');
+        $this->put($url, $this->payload(['cod_enabled' => '0', 'myfatoorah_enabled' => '0']))->assertSessionHasErrors('cod_enabled');
         $this->put($url, $this->payload(['country_credentials' => ['test_api_key' => 'private-test']]))
             ->assertSessionHasErrors(['country_credentials.live_api_key', 'country_credentials.live_webhook_secret'])
             ->assertSessionMissing('_old_input.country_credentials');
         $this->assertNull(Country::findOrFail('QA')->checkout_settings);
+    }
+
+    public function test_each_market_can_activate_cod_only_or_a_configured_gateway_but_not_an_invalid_combination(): void
+    {
+        $this->admin();
+        foreach (['AE' => '+971501234567', 'QA' => '+97455123456', 'OM' => '+96891234567'] as $country => $number) {
+            $url = route('admin.countries.update', $country);
+            $base = $this->payload(['twilio_to' => $number, 'exchange_rate' => null, 'country_credentials' => []]);
+            $cod = ['myfatoorah_enabled' => '0', 'cod_enabled' => '1'] + $base;
+            unset($cod['myfatoorah_environment']);
+            $this->put($url, $cod)->assertRedirect(route('admin.countries.edit', $country))->assertSessionHasNoErrors();
+            $market = Country::findOrFail($country);
+            $this->assertTrue($market->is_active);
+            $this->assertTrue($market->checkout_settings['cod_enabled']);
+            $this->assertFalse($market->checkout_settings['myfatoorah_enabled']);
+
+            $this->put($url, ['cod_enabled' => '0'] + $cod)->assertSessionHasErrors('cod_enabled');
+            // COD must not hide an invalid electronic method that is also enabled.
+            $this->put($url, $base)->assertSessionHasErrors(['country_credentials.live_api_key', 'country_credentials.live_webhook_secret']);
+            $this->assertSame($market->checkout_settings, $market->fresh()->checkout_settings);
+
+            $online = ['cod_enabled' => '0', 'country_credentials' => [
+                'live_api_key' => 'fixture-key-'.$country, 'live_webhook_secret' => 'fixture-hook-'.$country,
+            ]] + $base;
+            $this->put($url, $online)->assertSessionHasNoErrors();
+            $this->assertFalse($market->fresh()->checkout_settings['cod_enabled']);
+            $this->assertTrue($market->fresh()->checkout_settings['myfatoorah_enabled']);
+            $this->put($url, $cod)->assertSessionHasNoErrors();
+            $this->assertSame($online['country_credentials']['live_api_key'], $market->fresh()->checkout_settings['credentials']['live_api_key']);
+            $this->assertSame($online['country_credentials']['live_webhook_secret'], $market->fresh()->checkout_settings['credentials']['live_webhook_secret']);
+            $this->assertSame('live', $market->fresh()->checkout_settings['myfatoorah_environment']);
+        }
+        Http::assertNothingSent();
     }
 
     public function test_currency_specific_html_amounts_can_be_saved_unchanged(): void

@@ -1,6 +1,14 @@
 <?php
 
 return [
+    'provider_state' => 'État de l’envoi',
+    'accepted' => 'Accepté par Twilio ; réception non confirmée',
+    'delivered' => 'Livré au destinataire',
+    'not_delivered' => 'Non livré',
+    'provider_pending' => 'En attente',
+    'provider_processing' => 'Envoi en cours',
+    'provider_retryable' => 'Nouvelle tentative en attente',
+    'provider_help' => 'Seul un statut vérifié auprès du fournisseur confirme la livraison. Cette page n’envoie aucun message.',
     'title' => 'Aperçu des notifications WhatsApp',
     'kicker' => 'Aperçu privé de test',
     'intro' => 'Consultez les événements enregistrés pour le responsable du pays. Cette page est en lecture seule : aucun message WhatsApp n’est envoyé.',

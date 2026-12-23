@@ -25,11 +25,9 @@ final class MarketOrderWriter
         return MarketCheckout::enabled() && config('storefront_country.order_preview') === true;
     }
 
-    public function canOffer(string $code): bool
+    public function canOfferCod(Country $country): bool
     {
-        if (! self::enabled() || ! isset(Country::PAYMENT_REGIONS[$code])) { return false; }
-        $country = Country::whereKey($code)->first(['code','currency','is_active','checkout_settings']);
-        return $country && $country->is_active && $this->cod($country,false);
+        return self::enabled() && $country->is_active && $this->cod($country, false);
     }
 
     private function cod(Country $country,bool $locked): bool
@@ -115,7 +113,7 @@ final class MarketOrderWriter
                     'delivery_country'=>$code, 'currency'=>$country->currency, 'delivery'=>$delivery,'gateway'=>$gateway,'amounts'=>$money];
                 $order=Order::create(['number'=>'STG-'.now()->format('Ymd').'-'.Str::upper(Str::random(12)),
                     'locale'=>app()->getLocale(),'phone'=>$delivery['phone'],'city'=>$delivery['city'],'address'=>$delivery['address'],
-                    'postal_code'=>$delivery['postal_code']??null,'customer_name'=>'Staging customer',
+                    'note'=>$delivery['note'],'postal_code'=>$delivery['postal_code']??null,'customer_name'=>'Staging customer',
                     'delivery_country_code'=>$code,'currency'=>$country->currency,'status'=>'pending','payment_method'=>$method,
                     'payment_status'=>'pending','subtotal'=>$money['subtotal'],'discount_total'=>$money['discount_total'],
                     'shipping_total'=>$money['shipping_total'],'payment_fee_percentage'=>'0.00','payment_fee_amount'=>$money['payment_fee_amount'],

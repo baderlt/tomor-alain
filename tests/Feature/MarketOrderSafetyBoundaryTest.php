@@ -42,6 +42,17 @@ class MarketOrderSafetyBoundaryTest extends TestCase
         ]);
     }
 
+    public function test_public_receipt_formats_the_orders_original_currency_without_exposing_stage_receipts(): void
+    {
+        foreach ([['OMR','2.559','2.559 OMR'],['AED','2.50','2.50 AED']] as [$currency,$amount,$label]) {
+            $o=$this->order();
+            $o->forceFill(['currency'=>$currency,'total'=>$amount,'subtotal'=>$amount])->save();
+            $this->get(route('order.success',$o->public_token))->assertOk()->assertSeeText($label);
+        }
+        $this->get(route('order.success',$this->order(stamped:true)->public_token))->assertNotFound();
+        Http::assertNothingSent();
+    }
+
     private function product(bool $variants = false): Product
     {
         $category = Category::create(['name_fr' => 'Fixture', 'name_ar' => 'Fixture', 'name_en' => 'Fixture', 'slug' => (string) Str::uuid()]);
@@ -128,8 +139,9 @@ class MarketOrderSafetyBoundaryTest extends TestCase
             $o = $this->order(stamped: $stamped);
             $this->item($o, $p);
             foreach ([1, 2] as $attempt) {
-                $this->put(route('admin.orders.update', $o), ['status' => 'cancelled', 'payment_status' => 'failed'])->assertRedirect();
-                $this->assertSame('cancelled', $o->fresh()->status);
+                $response = $this->put(route('admin.orders.update', $o), ['status' => 'cancelled', 'payment_status' => 'failed']);
+                if ($stamped) { $response->assertStatus(409); } else { $response->assertRedirect(); }
+                $this->assertSame($stamped ? 'pending' : 'cancelled', $o->fresh()->status);
                 $this->assertSame(8, (int) $p->fresh()->stock);
             }
         }

@@ -29,6 +29,7 @@ final class QueueDueMarketNotices extends Command
             // Do not keep waking paused online-market rows when only COD notifications are enabled.
             $query->whereHas('order',static fn($q)=>$q->where('payment_method','cod'));
         }
+        if (!\App\Services\Notifications\StagingTwilioTransport::selected()) {$query->whereNull('transport');}
         $ids=$query->orderBy('id')->limit($n)->pluck('id');
         $enqueued=0;
         foreach ($ids as $id) {if (MarketNotifications::enqueue((int)$id)) {$enqueued++;}}

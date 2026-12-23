@@ -1,6 +1,14 @@
 <?php
 
 return [
+    'provider_state' => 'Delivery status',
+    'accepted' => 'Accepted by Twilio; delivery unconfirmed',
+    'delivered' => 'Delivered to the recipient',
+    'not_delivered' => 'Not delivered',
+    'provider_pending' => 'Queued',
+    'provider_processing' => 'Submission in progress',
+    'provider_retryable' => 'Waiting to retry',
+    'provider_help' => 'Only a verified provider receipt confirms delivery. This page never sends a message.',
     'title' => 'WhatsApp notification preview',
     'kicker' => 'Private staging preview',
     'intro' => 'See which order events were recorded for the country administrator. This page is read-only: no WhatsApp message is sent.',

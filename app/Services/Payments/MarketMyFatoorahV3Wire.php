@@ -62,6 +62,11 @@ final class MarketMyFatoorahV3Wire
     /** Only process trusted upstream replies matching the emitted descriptor, never a browser callback's body. */
     public function readCreated(int $httpStatus,array $response): array
     {
+        return self::checkedCreated($this->hostedHost,$httpStatus,$response);
+    }
+
+    public static function checkedCreated(string $expectedHost,int $httpStatus,array $response): array
+    {
         self::check($httpStatus === 201 || $httpStatus === 200);
         $data=self::data($response);
         $invoice=$data['InvoiceId'] ?? null;
@@ -72,7 +77,7 @@ final class MarketMyFatoorahV3Wire
             && preg_match('/%(?:0[0-9a-f]|1[0-9a-f]|7f|5c)/i',$url) !== 1 && filter_var($url,FILTER_VALIDATE_URL) !== false);
         $parts=parse_url($url);
         self::check(is_array($parts) && ($parts['scheme'] ?? null) === 'https'
-            && strtolower($parts['host'] ?? '') === $this->hostedHost && !isset($parts['user']) && !isset($parts['pass'])
+            && strtolower($parts['host'] ?? '') === $expectedHost && !isset($parts['user']) && !isset($parts['pass'])
             && !isset($parts['port']) && !isset($parts['fragment']) && strlen($parts['path'] ?? '')>1);
         return ['invoice_id'=>$invoice,'payment_id'=>$pay,'redirect_url'=>$url];
     }

@@ -70,6 +70,49 @@ class MarketOrderSnapshotsTest extends TestCase
         $this->withSession(['cart.items'=>$this->cart,'locale'=>'en']);
     }
 
+    public function test_detected_market_uses_the_storefront_without_a_second_country_picker(): void
+    {
+        config(['storefront_country.cloudflare_edges' => ['1.1.1.1/32']]);
+        $this->withServerVariables(['REMOTE_ADDR' => '1.1.1.1', 'STORE_CF_ORIGIN_VERIFIED' => '1'])
+            ->withHeader('CF-IPCountry', 'OM');
+        $page = $this->get('/products/snap-simple')->assertOk()->assertSee('3.129 OMR')
+            ->assertSee('data-cart-add', false)->assertDontSee('market-preview-notice', false);
+        $this->assertSame(1, substr_count($page->getContent(), 'data-market-picker'));
+        $this->get('/cart')->assertOk()->assertSee('class="drawer-item"', false)
+            ->assertSee('class="modern-cart-layout"', false)->assertSee('15.263 OMR');
+        $this->get('/checkout')->assertOk()->assertSee('class="checkout-form"', false)
+            ->assertSee('data-location-picker', false)->assertSee('name="contact_country"', false)
+            ->assertSee('name="note"', false)->assertDontSee('data-delivery-country-form', false)
+            ->assertSessionMissing('storefront.delivery_confirmed');
+        $this->assertSame(0, Order::count());
+    }
+
+    public function test_only_a_manual_choice_survives_the_session_and_a_disabled_country_cannot_be_restored(): void
+    {
+        $this->get('/cart?country=OM')->assertOk()->assertHeader('X-Storefront-Market', 'AE')
+            ->assertCookieMissing('store_market')->assertSessionMissing('storefront.country_choice');
+        $this->postJson(route('storefront.country.select'), ['country' => 'OM'] + $this->marker())
+            ->assertNoContent()->assertCookie('store_market', 'OM');
+        $this->withSession(['storefront.country_choice' => null])->withCookie('store_market', 'OM');
+        config(['storefront_country.cloudflare_edges' => ['1.1.1.1/32']]);
+        $this->withServerVariables(['REMOTE_ADDR' => '1.1.1.1', 'STORE_CF_ORIGIN_VERIFIED' => '1'])
+            ->withHeader('CF-IPCountry', 'QA');
+        $this->get('/cart')->assertOk()->assertHeader('X-Storefront-Market', 'OM');
+        Country::whereKey('OM')->update(['is_active' => false]);
+        $this->get('/cart')->assertOk()->assertHeader('X-Storefront-Market', 'QA');
+        $this->noNewOrder();
+    }
+
+    public function test_note_is_bound_to_the_server_review_and_not_echoed_on_the_receipt(): void
+    {
+        $this->choose('QA');
+        $this->review('QA', ['note' => str_repeat('x', 1501)])->assertUnprocessable()->assertJsonValidationErrors('note');
+        $body = $this->body($this->review('QA', ['note' => 'Private delivery instructions']));
+        $this->submit($body + ['note' => 'Changed'])->assertConflict();
+        $this->submit($body)->assertCreated()->assertDontSee('Private delivery instructions');
+        $this->assertSame('Private delivery instructions', Order::sole()->note);
+    }
+
     private function marker(): array
     {
         $page=$this->get(route('cart.index'))->assertOk();
@@ -100,6 +143,24 @@ class MarketOrderSnapshotsTest extends TestCase
     private function submit(array $body): TestResponse
     {
         return $this->postJson(route('checkout.market.order'),$body);
+    }
+
+    public function test_explicit_cod_closure_restores_snapshot_targets_once_and_leaves_prices_immutable(): void
+    {
+        $this->choose('OM');
+        $this->submit($this->body($this->review('OM')))->assertCreated();
+        $o=Order::sole();
+        $inventory=fn()=>[(int)$this->simple->fresh()->stock,(int)$this->family->fresh()->stock,(int)$this->variant->fresh()->stock];
+        $this->assertSame([8,41,7],$inventory());
+        $this->artisan('market-stock:close', ['order'=>$o->id,'reason'=>'cancelled'])->expectsOutput('eligible')->assertSuccessful();
+        $this->assertSame([8,41,7],$inventory());
+        $this->artisan('market-stock:close', ['order'=>$o->id,'reason'=>'expired','--apply'=>true])->assertFailed();
+        $this->artisan('market-stock:close', ['order'=>$o->id,'reason'=>'cancelled','--apply'=>true])->expectsOutput('released')->assertSuccessful();
+        $this->artisan('market-stock:close', ['order'=>$o->id,'reason'=>'cancelled','--apply'=>true])->expectsOutput('already_released')->assertSuccessful();
+        $this->assertSame([10,41,9],$inventory());
+        $this->assertSame('cancelled',$o->fresh()->status);
+        $this->assertSame($o->market_order_snapshot,$o->fresh()->market_order_snapshot);
+        $this->noExternalEffects();
     }
 
     private function noExternalEffects(): void

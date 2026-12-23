@@ -37,7 +37,7 @@
 
     <div class="container catalog-content">
         <h1 class="sr-only">{{ $pageTitle }}</h1>
-        @if(($marketPreview ?? false) && $marketCurrency) @include('partials.market-filter') @endif
+        @if(($marketPreview ?? false) && $marketCurrency && ($isSearchPage || request()->hasAny(['price_min','price_max','sort']))) @include('partials.market-filter') @endif
 
         @if(!$isSearchPage && $bestSellers->isNotEmpty())
             <section class="catalog-best-sellers" id="best-sellers" aria-labelledby="best-sellers-title" data-catalog-section data-category-key="best-sellers">

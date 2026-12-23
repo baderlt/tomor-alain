@@ -58,6 +58,11 @@ final class MarketPaymentController
     public static function render(Request $r,array $payment,int $status): Response
     {
         if ($r->expectsJson()) {return response()->json(['payment'=>$payment],$status,self::HEADERS);}
+        if (($payment['simulation']??true)===false) {
+            if ($url=$payment['hosted_url']??null) {return redirect()->away($url,303,self::HEADERS);}
+            return response($payment['status']==='paid'?'Payment confirmed.':'Payment status is being checked. Do not pay again.',
+                $payment['status']==='paid'?200:202,self::HEADERS);
+        }
         return response()->view($payment['status']==='pending' && !$payment['needs_review']?'store.market-payment-gateway':'store.market-payment-result',
             compact('payment'),$status,self::HEADERS);
     }

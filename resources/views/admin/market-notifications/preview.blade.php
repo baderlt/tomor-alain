@@ -9,10 +9,10 @@
 <body class="market-notice-page"><main class="market-notice-wrap" data-market-notice>
     @php
         $allowedEvents = ['order_confirmed', 'myfatoorah_pending_review', 'payment_failed', 'payment_cancelled', 'payment_needs_review'];
-        $allowedStatuses = ['pending', 'retryable', 'processing', 'simulated', 'blocked', 'uncertain','suppressed'];
+        $allowedStatuses = ['pending', 'retryable', 'processing', 'simulated', 'blocked', 'uncertain','suppressed','accepted','delivered','not_delivered'];
         $reasonLabels = [
             'recipient_missing'=>'recipient_missing', 'recipient_invalid'=>'recipient_missing', 'recipient_unavailable'=>'recipient_missing',
-            'recipient_changed'=>'recipient_changed', 'configuration'=>'configuration', 'event_obsolete'=>'event_obsolete',
+            'recipient_changed'=>'recipient_changed', 'transport_unavailable'=>'configuration', 'configuration'=>'configuration', 'event_obsolete'=>'event_obsolete',
             'claim_uncertain'=>'reason_uncertain', 'outcome_unknown'=>'reason_uncertain', 'unknown_outcome'=>'reason_uncertain',
             'retry_exhausted'=>'reason_retries', 'invalid_state'=>'reason_event', 'invalid_event'=>'reason_event', 'invalid_snapshot'=>'reason_event',
             'invalid_destination'=>'reason_routing', 'market_mismatch'=>'reason_routing', 'pre_accept_failure'=>'reason_preaccept',
@@ -46,12 +46,12 @@
             <article class="market-notice-event" data-notice-event="{{ $event }}" data-notice-state="{{ $status }}">
                 <h3>{{ __('market-notification-preview.'.$event) }}</h3>
                 <dl class="market-notice-facts">
-                    <div><dt>{{ __('market-notification-preview.state') }}</dt><dd>{{ __('market-notification-preview.'.$status) }}</dd></div>
+                    <div><dt>{{ __('market-notification-preview.'.(($noticePreview['simulation'] ?? true) ? 'state' : 'provider_state')) }}</dt><dd>{{ __('market-notification-preview.'.(!($noticePreview['simulation'] ?? true) && in_array($status,['pending','processing','retryable'],true) ? 'provider_'.$status : $status)) }}</dd></div>
                     <div><dt>{{ __('market-notification-preview.attempts') }}</dt><dd>{{ max(0, (int) ($row['attempts'] ?? 0)) }}</dd></div>
                 </dl>
                 @if($reason !== '')<p>{{ __('market-notification-preview.'.($reasonLabels[$reason] ?? 'unknown_reason')) }}</p>@endif
             </article>
         @empty<p data-notice-empty>{{ __('market-notification-preview.none') }}</p>@endforelse
-        <p class="market-notice-template">{{ __('market-notification-preview.template_help') }}</p>
+        <p class="market-notice-template">{{ __('market-notification-preview.'.(($noticePreview['simulation'] ?? true) ? 'template_help' : 'provider_help')) }}</p>
     </section>
 </main></body></html>

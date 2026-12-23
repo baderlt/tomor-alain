@@ -30,6 +30,12 @@ final class StoreCountryContext
         if ($selected !== null && in_array($selected, $active, true)) {
             return ['code' => $selected, 'source' => 'saved'];
         }
+        if (MarketCheckout::enabled()) {
+            $manual = $this->normalize($request->cookie('store_market'));
+            if ($manual !== null && in_array($manual, $active, true)) {
+                return ['code' => $manual, 'source' => 'cookie'];
+            }
+        }
         $network = $this->normalize($this->ip->fromRequest($request));
         if ($network !== null && in_array($network, $active, true)) {
             return ['code' => $network, 'source' => 'ip'];
@@ -41,7 +47,7 @@ final class StoreCountryContext
             return ['code' => $local, 'source' => 'geoip'];
         }
         $url = $this->normalize($request->query->all()['country'] ?? null);
-        if ($url !== null && in_array($url, $active, true)) {
+        if (! MarketCheckout::enabled() && $url !== null && in_array($url, $active, true)) {
             return ['code' => $url, 'source' => 'url'];
         }
         if (in_array(Country::DEFAULT_CODE, $active, true)) {

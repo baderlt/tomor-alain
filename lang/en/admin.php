@@ -1,6 +1,13 @@
 <?php
 
 return [
+    'dashboard_includes_previews' => 'This report includes simulated orders from the preview environment.',
+    'delivery_country' => 'Delivery country',
+    'all_countries' => 'All countries',
+    'all_currencies' => 'All currencies',
+    'country_unrecorded' => 'Country not recorded',
+    'dashboard_country' => 'Sales report country',
+    'dashboard_unrecorded' => 'Orders without a recorded country',
     'country_price_form_incomplete' => 'The product form was incomplete. No changes were saved. Reload the page, or save smaller groups of local prices.',
     'country_settings' => 'Country settings',
     'countries' => ['AE' => 'United Arab Emirates', 'QA' => 'Qatar', 'OM' => 'Oman'],
@@ -14,7 +21,7 @@ return [
     'country_decimal' => 'Use at most :digits decimal places for :attribute.',
     'country_legacy_currency' => 'The current store uses :currency. Its shipping amounts have not been copied. Enter the UAE amounts in AED.',
     'country_bnpl_unconfigured' => 'Complete and enable :provider in the existing payment settings first.',
-    'country_activation_help' => 'Leave the country disabled to save a draft. Activation requires a delivery fee, an admin WhatsApp number and MyFatoorah settings.',
+    'country_activation_help' => 'To activate this country, set the delivery fee, add an admin WhatsApp number and enable at least one available payment method. Cash on delivery alone is enough; MyFatoorah credentials are needed only if you enable it.',
     'country_phone_help' => 'Enter an international WhatsApp number starting with :prefix without spaces.',
     'country_rate' => 'Fallback rate (:currency per 1 AED)',
     'country_rate_help' => 'Optional rate for converting the UAE price if no local price is set.',

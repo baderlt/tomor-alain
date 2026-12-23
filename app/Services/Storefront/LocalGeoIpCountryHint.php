@@ -101,6 +101,25 @@ class LocalGeoIpCountryHint
         return false;
     }
 
+    /** Operator-only check: inspect metadata, never a real visitor address or remote service. */
+    public function hasUsableDatabase(): bool
+    {
+        try {
+            $filename = $this->privateDatabase();
+            if ($filename === null || ! class_exists(Reader::class)) {
+                return false;
+            }
+            $reader = new Reader($filename);
+            try {
+                return $reader->metadata()->databaseType === 'GeoLite2-Country';
+            } finally {
+                $reader->close();
+            }
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     private function privateDatabase(): ?string
     {
         $given = config('storefront_country.geoip_database');

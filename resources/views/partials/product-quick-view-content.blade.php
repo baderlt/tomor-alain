@@ -178,7 +178,7 @@
             @endif
         @if($canSubmit)</form>@else</div>@endif
 
-        @if(! $marketPreview && $storefrontPaymentMethods->isNotEmpty())
+        @if($storefrontPaymentMethods->isNotEmpty())
             <details class="quick-view-payment-details" data-quick-view-payment-details>
                 <summary class="quick-view-payment-toggle">
                     <span><x-store-icon name="credit-card" size="19" />{{ __('store.available_payment_methods') }}</span>

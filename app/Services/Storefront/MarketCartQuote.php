@@ -123,9 +123,6 @@ final class MarketCartQuote
             return $unknown;
         }
         $zero = BigDecimal::zero()->toScale($scale);
-        if ($empty) {
-            return array_replace($unknown, ['fee' => (string) $zero, 'reason' => 'empty']);
-        }
 
         $attrs = $country->getAttributes();
         // Admin uses the legacy UAE settings until the first country settings save. Never load/decrypt credentials.
@@ -153,9 +150,16 @@ final class MarketCartQuote
         if ($threshold?->isZero()) {
             $threshold = null; // Zero disables the threshold; it does not make every delivery free.
         }
+        $list = is_array($list) ? array_values(array_filter($list, 'is_string')) : [];
+        $policy = ['standard_fee' => (string) $fee, 'free_cities' => $list];
+        $list = $this->cityNames($country->code, $list);
+        $policy['city_names'] = $list;
+        if ($empty) {
+            return $policy + array_replace($unknown, ['fee' => (string) $zero, 'reason' => 'empty', 'threshold' => $threshold === null ? null : (string) $threshold]);
+        }
         $needle = $this->cityKey($city);
         $cityFree = false;
-        foreach (is_array($list) && $needle !== null ? $list : [] as $candidate) {
+        foreach ($needle !== null ? $list : [] as $candidate) {
             if (is_string($candidate) && $this->cityKey($candidate) === $needle) {
                 $cityFree = true;
                 break;
@@ -163,7 +167,7 @@ final class MarketCartQuote
         }
         $reached = $threshold !== null && $subtotal->isGreaterThanOrEqualTo($threshold);
         $free = $cityFree || $reached || $fee->isZero();
-        return ['fee' => (string) ($free ? $zero : $fee), 'free' => $free, 'is_free' => $free, 'city_free' => $cityFree,
+        return $policy + ['fee' => (string) ($free ? $zero : $fee), 'free' => $free, 'is_free' => $free, 'city_free' => $cityFree,
             'reason' => $cityFree ? 'city' : ($reached ? 'threshold' : ($fee->isZero() ? 'always' : 'standard')),
             'threshold' => $threshold === null ? null : (string) $threshold,
             'remaining' => $threshold === null ? null : (string) ($free ? $zero : $threshold->minus($subtotal))];
@@ -191,6 +195,28 @@ final class MarketCartQuote
         } catch (MathException) {
             return null;
         }
+    }
+
+    /** The UAE selector submits Arabic keys. Other markets allow localized city names or free text. */
+    private function cityNames(string $code, array $cities): array
+    {
+        $names = array_values(array_filter($cities, 'is_string'));
+        if (! $names) {
+            return [];
+        }
+        $keys = array_flip(array_filter(array_map($this->cityKey(...), $names)));
+        $translations = [];
+        foreach (['ar', 'en', 'fr'] as $locale) {
+            $translations[] = trans('store-delivery.cities', [], $locale);
+        }
+        foreach (DeliveryDetails::countries()[$code]['regions'] ?? [] as $city) {
+            $aliases = array_column($translations, $city);
+            if (array_intersect_key($keys, array_flip(array_map($this->cityKey(...), $aliases)))) {
+                array_push($names, ...$aliases);
+            }
+        }
+
+        return array_values(array_unique($names));
     }
 
     private function cityKey(?string $s): ?string

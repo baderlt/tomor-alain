@@ -1,6 +1,13 @@
 <?php
 
 return [
+    'dashboard_includes_previews' => 'Ce rapport inclut les commandes simulées de l’environnement de test.',
+    'delivery_country' => 'Pays de livraison',
+    'all_countries' => 'Tous les pays',
+    'all_currencies' => 'Toutes les devises',
+    'country_unrecorded' => 'Pays non renseigné',
+    'dashboard_country' => 'Pays du rapport de ventes',
+    'dashboard_unrecorded' => 'Commandes sans pays renseigné',
     'country_price_form_incomplete' => 'Le formulaire est incomplet. Aucune modification n’a été enregistrée. Rechargez la page ou enregistrez un plus petit lot de prix locaux.',
     'country_settings' => 'Paramètres par pays',
     'countries' => ['AE' => 'Émirats arabes unis', 'QA' => 'Qatar', 'OM' => 'Oman'],
@@ -14,7 +21,7 @@ return [
     'country_decimal' => 'Utilisez au maximum :digits décimales pour :attribute.',
     'country_legacy_currency' => 'La boutique utilise :currency. Les montants de livraison n’ont pas été repris. Saisissez ceux des Émirats en AED.',
     'country_bnpl_unconfigured' => 'Configurez et activez d’abord :provider dans les réglages de paiement existants.',
-    'country_activation_help' => 'Laissez ce pays désactivé pour enregistrer un brouillon. Pour l’activer, renseignez les frais de livraison, le numéro WhatsApp de l’administration et les paramètres MyFatoorah.',
+    'country_activation_help' => 'Pour activer ce pays, renseignez les frais de livraison, le numéro WhatsApp de l’administration et activez au moins un moyen de paiement disponible. Le paiement à la livraison suffit. Les identifiants MyFatoorah sont nécessaires uniquement si vous activez ce service.',
     'country_phone_help' => 'Saisissez un numéro WhatsApp international commençant par :prefix sans espaces.',
     'country_rate' => 'Taux de secours (:currency pour 1 AED)',
     'country_rate_help' => 'Taux facultatif pour convertir le prix émirati en l’absence de prix local.',

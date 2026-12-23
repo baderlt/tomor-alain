@@ -61,6 +61,9 @@ function input(int $product, ?int $variant, string $country, string $id, string 
 }
 
 function outcome(array $arguments): array {
+    if (isset($arguments['close_fixture'])) {
+        return ['closure'=>app(\App\Services\Storefront\MarketStockClosure::class)->close((int)$arguments['close_fixture'],'cancelled',true)];
+    }
     try { $result = app(MarketOrderWriter::class)->place(...$arguments); return ['id'=>$result->id]; }
     catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) { return ['refused'=>$e->getStatusCode()]; }
     catch (\Illuminate\Validation\ValidationException $e) { return ['refused'=>422]; }
@@ -169,6 +172,11 @@ try {
     $other=$same;$other[5]=hash('sha256','different-fixture-owner');
     must(isset(outcome($other)['refused']) && $stock($p)===0 && Order::count()===3,'Foreign owner key reused');
     echo "concurrent-same-key: same order returned twice, one stock deduction; unrelated owner refused\n";
+
+    $close=['close_fixture'=>$rs[0]['id']];
+    $closures=array_column(pair('close-twice',$close,$close,$p),'closure'); sort($closures);
+    must($closures===['already_released','released'] && $stock($p)===1, 'Concurrent closure restored more than one unit');
+    echo "concurrent-definitive-close: one release, same reservation already closed on replay\n";
 
     $p=$make('twovariants',99,true);$v=[];
     foreach(['one','two'] as $label) {

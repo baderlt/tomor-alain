@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'geocode_action' => 'Rechercher l’adresse de ce point',
+    'geocode_notice' => 'Transmettre la latitude et la longitude exactes de ce point à Nominatim (OpenStreetMap) pour rechercher la rue ? Votre téléphone et votre adresse saisie ne sont pas transmis.',
     'title' => 'Livraison',
     'kicker' => 'Aperçu de livraison',
     'intro' => 'Choisissez le pays de livraison. Votre numéro de téléphone peut appartenir à un autre pays.',

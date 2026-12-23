@@ -73,7 +73,7 @@ class MarketDeliveryPrivacyTest extends TestCase
         PaymentMethod::where('code','cod')->update(['is_active'=>false]);
         $this->post(route('checkout.store'),['payment_method'=>'cod','phone'=>'+971501234567','city'=>'Al Ain',
             'address'=>"Fixture District\r\nFixture road",'storefront_market'=>'AE','cart_revision'=>$v->json('revision'),
-            'idempotency_key'=>$v->json('deliveryOrderKey')])->assertStatus(422)->assertSessionMissing('_old_input');
+            'idempotency_key'=>$v->json('deliveryOrderKey')])->assertStatus(409)->assertSessionMissing('_old_input'); // COD was explicitly disabled after the review.
         $state=serialize(session()->all());
         foreach (['Fixture District','Fixture road','501234567','19.123456'] as $private) { $this->assertStringNotContainsString($private,$state); }
         $this->assertSame($items,session('cart.items')); $this->assertSame(0,Order::count());

@@ -203,16 +203,13 @@ class ImageServiceTest extends TestCase
     public function test_gd_refuses_a_source_that_cannot_fit_in_the_available_memory(): void
     {
         $file = UploadedFile::fake()->createWithContent('large.png', $this->pngHeader(8000, 5000));
-        $previous = ini_get('memory_limit');
-        ini_set('memory_limit', '256M');
-        try {
-            (new \ReflectionMethod(ImageService::class, 'assertGdMemoryBudget'))->invoke(new ImageService, $file, [1000 => 250_000]);
-            $this->fail('An unsafe GD allocation was accepted.');
-        } catch (RuntimeException $exception) {
-            $this->assertStringContainsString('Insufficient memory', $exception->getMessage());
-        } finally {
-            ini_set('memory_limit', $previous);
-        }
+        // Test the actual estimate against a fixed remaining budget; do not change global PHP
+        // memory limits. The running test process may already occupy more than 256 MiB.
+        $service = Mockery::mock(ImageService::class)->makePartial()->shouldAllowMockingProtectedMethods();
+        $service->shouldReceive('remainingGdMemory')->once()->andReturn(256 * 1024 * 1024);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Insufficient memory');
+        (new \ReflectionMethod(ImageService::class, 'assertGdMemoryBudget'))->invoke($service, $file, [1000 => 250_000]);
     }
 
     private function failingImagick(): ImageService

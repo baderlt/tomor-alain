@@ -21,6 +21,9 @@ final class MarketPaymentProfiles
         try { $s=$c->checkout_settings; } catch (DecryptException) { throw new DomainException('Market payments unavailable.'); }
         if (!is_array($s) || ($s['myfatoorah_environment']??null)!=='test' ||
             ($new && ($s['myfatoorah_enabled']??false)!==true)) { throw new DomainException('Market payments unavailable.'); }
+        if (\App\Services\Payments\HostedMarketMerchant::enabled()) {
+            return \App\Services\Payments\HostedMarketMerchant::profile($c->code);
+        }
         $api=$s['credentials']['test_api_key']??null;
         $secret=$s['credentials']['test_webhook_secret']??null;
         foreach ([$api,$secret] as $v) {

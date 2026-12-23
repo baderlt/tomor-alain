@@ -131,7 +131,9 @@ class CatalogController extends Controller
         $currency = $market === [] ? Setting::valueOf('currency', 'MAD') : $market['marketCurrency'];
 
         return view('partials.product-quick-view-content', compact('product', 'currency') + $market + [
-            'storefrontPaymentMethods' => $market === [] ? app(\App\Services\StorefrontPaymentMethods::class)->quickPopup() : collect(),
+            'storefrontPaymentMethods' => app(\App\Services\StorefrontPaymentMethods::class)->quickPopup(
+                $market === [] ? null : app(\App\Services\StorefrontPaymentMethods::class)->market($market)
+            ),
         ]);
     }
 

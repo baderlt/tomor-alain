@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'geocode_action' => 'Look up this pin’s address',
+    'geocode_notice' => 'Send this pin’s exact latitude and longitude to OpenStreetMap Nominatim to look up the street? Your phone number and written address are not sent.',
     'title' => 'Delivery details',
     'kicker' => 'Delivery preview',
     'intro' => 'Choose where the parcel is going. Your phone number can be from a different country.',

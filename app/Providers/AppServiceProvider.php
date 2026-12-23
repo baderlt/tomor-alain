@@ -72,8 +72,7 @@ class AppServiceProvider extends ServiceProvider
                 $locale = in_array(app()->getLocale(), ['ar', 'en', 'fr'], true) ? app()->getLocale() : 'en';
                 $announcement = trim((string) ($settings['announcement_text_'.$locale] ?? ''));
                 $paymentInfo = app(StorefrontPaymentMethods::class);
-                $activePaymentMethods = $market === [] ? $paymentInfo->active()
-                    : ($restricted ? collect() : $paymentInfo->active()->where('code', 'cod')->values());
+                $activePaymentMethods = $market === [] ? $paymentInfo->active() : $paymentInfo->market($market);
                 $request->attributes->set('storefront_data', [
                     'storeSettings' => $settings,
                     'announcementText' => $announcement !== '' ? $announcement : __('store.delivery_message'),

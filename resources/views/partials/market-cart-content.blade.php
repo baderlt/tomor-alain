@@ -11,7 +11,7 @@
     $estimateCity = is_string($quote['city'] ?? null) && ($quote['city_country'] ?? null) === ($marketCode ?? null) ? $quote['city'] : '';
 @endphp
 <section class="market-cart market-cart-{{ $surface }}" data-store-market-cart="{{ $surface }}" aria-label="{{ __('store.cart') }}">
-    @if($where)<p class="market-cart-country">{{ __('store-cart-market.country_line', ['market' => $where]) }} · <bdi>{{ $unit }}</bdi></p>@endif
+    @if($where && !($marketCheckoutPreview ?? false))<p class="market-cart-country">{{ __('store-cart-market.country_line', ['market' => $where]) }} · <bdi>{{ $unit }}</bdi></p>@endif
     @if($lines->isEmpty())
         <div class="{{ $isDrawer ? 'drawer-empty' : 'modern-empty-state' }}">
             <span><x-store-icon name="cart" size="30"/></span><h2>{{ __('store.empty_cart') }}</h2>

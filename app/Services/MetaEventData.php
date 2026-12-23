@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Setting;
+use App\Support\AdminOrderDisplay;
 
 class MetaEventData
 {
@@ -57,7 +58,7 @@ class MetaEventData
             'content_type' => 'product',
             'contents' => $contents,
             'num_items' => array_sum(array_column($contents, 'quantity')),
-            'value' => round($value, 2),
+            'value' => round($value, AdminOrderDisplay::scale($currency, $value)),
             'currency' => $currency,
         ];
     }

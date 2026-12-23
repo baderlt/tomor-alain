@@ -49,7 +49,11 @@ Route::post('/cart/{product}', [CartController::class, 'store'])->middleware([Pr
 Route::patch('/cart/{key}', [CartController::class, 'update'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.update');
 Route::delete('/cart/{key}', [CartController::class, 'destroy'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('cart.destroy');
 
-// No public provider ingress. Every simulator write, including the signed webhook exercise, uses normal web CSRF.
+// Browser return triggers an independent inquiry; it cannot approve a payment.
+Route::get('/payments/market/myfatoorah/return/{attempt}', \App\Http\Controllers\HostedMarketReturnController::class)
+    ->whereUuid('attempt')->middleware('throttle:30,1')->name('market.hosted.return');
+
+// Every simulator write, including the signed webhook exercise, uses normal web CSRF.
 Route::prefix('/checkout/market/payment/{attempt}')->whereUuid('attempt')->name('checkout.market.payment.')->group(function () {
     Route::get('', \App\Http\Controllers\MarketPaymentController::class)->name('show');
     foreach (['simulate','retry','callback','webhook'] as $action) {

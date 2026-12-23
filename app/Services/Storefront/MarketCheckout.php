@@ -13,6 +13,23 @@ final class MarketCheckout
         return MarketCart::enabled() && config('storefront_country.checkout_preview') === true;
     }
 
+    /** Transitional UAE COD uses the original checkout writer; both switches must permit it. */
+    private function legacyCodAllowed(Request $r, ?string $code): bool
+    {
+        if ($code !== 'AE' || !self::enabled() || MarketOrderWriter::enabled()) { return false; }
+        if ($r->attributes->has('storefront_legacy_cod_allowed')) {
+            return $r->attributes->get('storefront_legacy_cod_allowed') === true;
+        }
+        $context = MarketPreview::current($r);
+        // A country-specific encrypted policy must use the full order writer, not the legacy
+        // bridge. Only the precomputed presence bit is read while collecting delivery details.
+        $country = $context['country'] ?? null;
+        $ok = $country && $country->code === 'AE' && !$country->has_country_settings
+            && (bool)\App\Models\PaymentMethod::where('code','cod')->value('is_active');
+        $r->attributes->set('storefront_legacy_cod_allowed', (bool)$ok);
+        return (bool)$ok;
+    }
+
     public function data(Request $r, array $draft = [], bool $reviewed = false): array
     {
         $m = MarketPreview::current($r);
@@ -31,14 +48,14 @@ final class MarketCheckout
             'latitude'=>null, 'longitude'=>null, 'location_country'=>null, 'location_confirmed'=>false];
         return ['marketCheckoutPreview'=>true,'marketOrderPreview'=>MarketOrderWriter::enabled(),'marketPaymentPreview'=>MarketPayments::enabled(),'deliveryPaymentChoices'=>[], 'delivery'=>$draft, 'deliveryMarkets'=>$markets, 'contactMarkets'=>$meta,
             'deliveryConfirmed'=>$confirmed, 'deliveryReviewed'=>$reviewed, 'deliveryMapsUrl'=>$draft['maps_url'] ?? null,
-            'deliveryCanTestCod'=>false, 'deliveryOrderKey'=>null, 'deliveryOrderAddress'=>null] + MarketPreview::viewData($r);
+            'legacyDeliveryCod'=>$this->legacyCodAllowed($r,$m['code']), 'deliveryCanTestCod'=>false, 'deliveryOrderKey'=>null, 'deliveryOrderAddress'=>null] + MarketPreview::viewData($r);
     }
 
     /** Avoid old-input flashes or session drafts containing contact/address/GPS. */
     public function displayDraft(array $body): array
     {
         $draft = [];
-        foreach (['contact_country'=>2, 'phone'=>40,'city'=>120,'area'=>160,'address'=>1000,'postal_code'=>32,
+        foreach (['contact_country'=>2, 'phone'=>40,'note'=>1500,'city'=>120,'area'=>160,'address'=>1000,'postal_code'=>32,
             'latitude'=>28,'longitude'=>28, 'location_country'=>2, 'location_confirmed'=>1] as $key=>$limit) {
             $v = $body[$key] ?? null;
             if (is_scalar($v) && mb_strlen((string)$v) <= $limit) {
@@ -81,7 +98,7 @@ final class MarketCheckout
         // Legacy schema/form accepts UAE mobile numbers only. A foreign contact is valid for review, never rewritten.
         $area = $details['area'] ?? '';
         $orderAddress = $area === '' ? $details['address'] : ($area."\n".$details['address']);
-        if (mb_strlen($orderAddress) <= 1000 && $m['can_buy'] && $details['contact_country'] === 'AE' && preg_match('/^\+9715[024568]\d{7}$/D', $details['phone'])
+        if ($this->legacyCodAllowed($r,$m['code']) && mb_strlen($orderAddress) <= 1000 && $m['can_buy'] && $details['contact_country'] === 'AE' && preg_match('/^\+9715[024568]\d{7}$/D', $details['phone'])
             && $cart->legacyCodMatches($r, $q)) {
             $key = (string)Str::uuid();
             $s = $r->session();
@@ -98,7 +115,7 @@ final class MarketCheckout
     {
         // Short-lived, keyed binding only. No phone, street, coordinates, email or Maps link in the session.
         $parts = [];
-        foreach (['phone','city','address','postal_code'] as $field) {
+        foreach (['phone','city','address','postal_code','note'] as $field) {
             $v = $body[$field] ?? '';
             // Browser form submissions can represent line breaks as CRLF even after server normalization.
             $parts[] = is_string($v) ? trim(str_replace(["\r\n","\r"],"\n",$v)) : '';
@@ -109,10 +126,10 @@ final class MarketCheckout
     public function allowsTestOrder(Request $r): bool
     {
         // Never use the legacy unmarked /checkout submit as a shortcut around the Phase 8 snapshot writer.
-        if (MarketOrderWriter::enabled()) { return false; }
+        if (MarketOrderWriter::enabled() || !$this->legacyCodAllowed($r,'AE')) { return false; }
         $body = $r->isJson() ? $r->json()->all() : $r->request->all();
         if (array_diff(array_keys($body), ['_token','storefront_market','cart_revision','idempotency_key','phone',
-              'city','address','postal_code','payment_method']) || $r->session()->get('storefront.delivery_confirmed') !== 'AE'
+              'city','address','postal_code','note','payment_method']) || $r->session()->get('storefront.delivery_confirmed') !== 'AE'
             || ($body['payment_method'] ?? null) !== 'cod' || ($body['storefront_market'] ?? null) !== 'AE') {
             return false;
         }

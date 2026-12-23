@@ -19,6 +19,14 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Each test opts into its phase, independently of local storefront previews. -->
+        <env name="STORE_MULTI_COUNTRY" value="false"/>
+        <env name="STORE_MARKET_CATALOG_PREVIEW" value="false"/>
+        <env name="STORE_MARKET_CART_PREVIEW" value="false"/>
+        <env name="STORE_MARKET_CHECKOUT_PREVIEW" value="false"/>
+        <env name="STORE_MARKET_ORDER_PREVIEW" value="false"/>
+        <env name="STORE_MARKET_PAYMENT_PREVIEW" value="false"/>
+        <env name="STORE_MARKET_NOTIFICATION_PREVIEW" value="false"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>

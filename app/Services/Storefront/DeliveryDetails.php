@@ -68,6 +68,10 @@ final class DeliveryDetails
             $errors['area'] = __('store-delivery.invalid_area');
         }
         $address = $this->text($body['address'] ?? null, 1000, multiline: true);
+        $note = $this->text($body['note'] ?? null, 1500, multiline: true);
+        if (! $this->absent($body['note'] ?? null) && $note === null) {
+            $errors['note'] = __('validation.string', ['attribute' => __('store.note')]);
+        }
         $postal = $this->text($body['postal_code'] ?? null, 32);
         if ($city === null) {
             $errors['city'] = __('store-delivery.invalid_city');
@@ -116,7 +120,7 @@ final class DeliveryDetails
         }
 
         return ['contact_country' => $contact, 'phone' => $phone, 'city' => $city, 'area' => $area, 'address' => $address,
-            'postal_code' => $postal, 'latitude' => $lat, 'longitude' => $lon,
+            'note' => $note, 'postal_code' => $postal, 'latitude' => $lat, 'longitude' => $lon,
             'location_confirmed' => $hasPin && $confirmed, 'suggested_country' => $suggested['country'] ?? null, 'suggested_city' => $suggested['city'] ?? null,
             'maps_url' => ! $hasPin ? null : 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($lat.','.$lon)];
     }

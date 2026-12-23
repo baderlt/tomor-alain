@@ -7,10 +7,47 @@
 @section('body_class', 'checkout-page')
 
 @section('content')
-@php($manualAddressMode = old('city') && old('city') !== __('store.map_city'))
+@php
+    $deliveryCheckout = $deliveryCheckout ?? false;
+    $manualAddressMode = $deliveryCheckout ? filled($delivery['address']) : old('city') && old('city') !== __('store.map_city');
+    if ($deliveryCheckout) {
+        $paymentMethods = $storefrontPaymentMethods->map(fn ($method) => (object) ['code' => $method['code']]);
+        if (! $marketOrderPreview) {
+            $paymentMethods = ($legacyDeliveryCod ?? false) ? collect([(object) ['code' => 'cod']]) : collect();
+        }
+        $selectedPaymentMethod = $paymentMethods->first()?->code;
+        $paymentAvailability = $paymentMethods->mapWithKeys(fn ($method) => [$method->code => ['available' => true, 'reason' => null]]);
+    }
+@endphp
+@if($deliveryCheckout && (!$country || !$marketCartQuote['available']))
+    @php($blockedTitle = ! $country ? 'store-cart-market.no_country' : ($items->contains('reason', 'price_unavailable') ? 'store-cart-market.unpriced' : 'store-cart-market.requires_review'))
+    <header class="modern-page-header compact">
+        <div class="container">
+            <nav class="modern-breadcrumbs" aria-label="Breadcrumb"><a href="{{ \App\Support\MarketLinks::route('home') }}">{{ __('store.home') }}</a><span>/</span><a href="{{ \App\Support\MarketLinks::route('cart.index') }}">{{ __('store.cart') }}</a><span>/</span><span>{{ __('store.checkout') }}</span></nav>
+            <h1>{{ __('store.checkout') }}</h1>
+        </div>
+    </header>
+    <section class="cart-page-section" aria-labelledby="checkout-blocked-title">
+        <div class="container">
+            <div class="modern-empty-state" data-checkout-blocked>
+                <span aria-hidden="true"><x-store-icon name="cart" size="34"/></span>
+                <h2 id="checkout-blocked-title">{{ __($blockedTitle) }}</h2>
+                <p>{{ __('store-cart-market.partial') }}</p>
+                <a class="btn" href="{{ \App\Support\MarketLinks::route('cart.index') }}">{{ __('store-cart-market.back_to_cart') }}</a>
+            </div>
+        </div>
+    </section>
+@else
 @php($selectedPaymentFee = $paymentFees[$selectedPaymentMethod] ?? 0)
 <section class="section container checkout-layout"
-    @unless($marketCartPreview ?? false)
+    @if($deliveryCheckout)
+    data-shipping-calculator data-delivery-root data-current="{{ $marketCode }}"
+    data-subtotal="{{ $subtotal }}" data-shipping-fee="{{ $shipping['standard_fee'] }}"
+    data-free-threshold="{{ $shipping['threshold'] }}" data-free-cities="{{ json_encode($shipping['city_names']) }}"
+    data-currency="{{ $marketCurrency }}" data-free-label="{{ __('store.free_shipping') }}"
+    data-message-city="{{ __('store.free_shipping_city') }}" data-message-threshold="{{ __('store.free_shipping_threshold_reached') }}"
+    data-message-remaining="{{ __('store.free_shipping_remaining', ['amount' => ':amount']) }}"
+    @elseif(!($marketCartPreview ?? false))
     data-shipping-calculator
     data-subtotal="{{ $subtotal }}"
     data-current-total="{{ number_format($subtotal + $shipping['fee'] + $selectedPaymentFee, 2, '.', '') }}"
@@ -24,22 +61,40 @@
     data-message-threshold="{{ __('store.free_shipping_threshold_reached') }}"
     data-message-remaining="{{ __('store.free_shipping_remaining', ['amount' => ':amount']) }}"
     data-free-label="{{ __('store.free_shipping') }}"
-    @endunless>
+    @endif>
+    @if($deliveryCheckout)
+    @include('partials.market-manual-checkout')
+    <form class="checkout-form" id="checkout-order-form" method="POST" action="{{ route('checkout.delivery.review') }}"
+        data-delivery-review-form data-confirm-url="{{ route('checkout.delivery.country') }}"
+        data-order-url="{{ route($marketOrderPreview ? 'checkout.market.order' : 'checkout.store') }}"
+        data-confirm-point="{{ __('store-delivery.confirm_point') }}" data-unavailable="{{ __('store.payment_unavailable') }}"
+        data-changed="{{ __('store-market.cart_changed') }}" data-confirmed="{{ (int) $deliveryConfirmed }}">
+        @csrf @include('partials.market-cart-marker')
+        <input type="hidden" name="delivery_country" value="{{ $marketCode }}">
+        <input type="hidden" name="latitude"><input type="hidden" name="longitude">
+
+        @if(filled($delivery['postal_code']))<input type="hidden" name="postal_code" value="{{ $delivery['postal_code'] }}">@endif
+        <div class="checkout-payment-notice" role="alert" data-delivery-error hidden></div>
+    @else
     <form class="checkout-form" id="checkout-order-form" method="POST" action="{{ \App\Support\MarketLinks::route('checkout.store') }}" data-safe-submit>
         @csrf @include('partials.market-cart-marker')
         <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
         <input type="hidden" name="customer_name" value="{{ filled(old('customer_name')) ? old('customer_name') : $checkoutCustomerName }}">
+    @endif
         <span class="section-kicker">{{ __('store.secure_order') }}</span>
         <h1>{{ __('store.checkout') }}</h1>
-        @if(session('tabby_checkout_message'))
+        @if(!$deliveryCheckout && session('tabby_checkout_message'))
             <div class="checkout-payment-notice" role="alert">{{ session('tabby_checkout_message') }}</div>
         @endif
         <div class="form-grid">
-            <div class="checkout-location-picker full" data-location-picker data-initial-mode="{{ $manualAddressMode ? 'manual' : 'map' }}" data-locating-text="{{ __('store.location_loading') }}" data-success-text="{{ __('store.location_selected') }}" data-error-text="{{ __('store.location_error') }}" data-select-text="{{ __('store.select_map_location') }}" data-address-prefix="{{ __('store.map_location') }}">
+            <div class="checkout-location-picker full" data-location-picker @if($deliveryCheckout) data-map-config="{{ json_encode($country) }}" @endif data-initial-mode="{{ $manualAddressMode ? 'manual' : 'map' }}" data-locating-text="{{ __('store.location_loading') }}" data-success-text="{{ __('store.location_selected') }}" data-error-text="{{ __('store.location_error') }}" data-select-text="{{ __('store.select_map_location') }}" data-address-prefix="{{ __('store.map_location') }}">
                 <div class="checkout-location-heading"><strong>{{ __('store.delivery_location') }}</strong><small>{{ __('store.delivery_location_hint') }}</small></div>
                 <div class="checkout-map-panel" data-map-panel @if($manualAddressMode) hidden @endif>
                     <div class="checkout-location-map" data-location-map-canvas aria-label="{{ __('store.delivery_location') }}"></div>
                     <small class="map-selection-hint">{{ __('store.map_selection_hint') }}</small>
+                    <button class="location-mode-button" type="button" data-map-streets data-privacy="{{ __('store-delivery.tiles_notice') }}" data-failure="{{ __('store-delivery.tiles_fail') }}">{{ __('store-delivery.street') }}</button>
+                    <button class="location-mode-button" type="button" data-map-private hidden>{{ __('store-delivery.private_map') }}</button>
+                    <button class="location-mode-button" type="button" data-map-resolve data-privacy="{{ __('store-delivery.geocode_notice') }}" hidden>{{ __('store-delivery.geocode_action') }}</button>
                     <button class="location-picker-button" type="button" data-use-current-location><x-store-icon name="map-pin" size="19"/> {{ __('store.use_current_location') }}</button>
                     <p class="location-picker-status" data-location-status role="status"></p>
                     <a class="location-map-link" data-location-map target="_blank" rel="noopener" hidden>{{ __('store.open_location_map') }}</a>
@@ -49,20 +104,41 @@
             <label>
                 <span>{{ __('store.phone') }} *</span>
                 <span class="checkout-phone-field" dir="ltr">
+                    @if($deliveryCheckout)
+                    <span class="checkout-phone-prefix market-prefix">
+                        @foreach($contactMarkets as $code => $meta)
+                            <span data-prefix="{{ $code }}" @if($contact !== $code) hidden @endif>@include('partials.market-flag', ['flag' => $code]) {{ $meta['prefix'] }}</span>
+                        @endforeach
+                        <select name="contact_country" aria-label="{{ __('store.phone_country') }}" dir="ltr" required>
+                            @foreach($contactMarkets as $code => $meta)
+                                <option value="{{ $code }}" @selected($contact === $code)>{{ ['AE'=>'🇦🇪','QA'=>'🇶🇦','OM'=>'🇴🇲'][$code] }} {{ $meta['prefix'] }}</option>
+                            @endforeach
+                        </select>
+                    </span>
+                    <input class="checkout-phone-input" name="phone" aria-label="{{ __('store.phone') }}" type="tel" value="{{ $delivery['phone'] }}" maxlength="40" inputmode="tel" autocomplete="tel-national" dir="ltr" data-uae-placeholder="{{ __('store.phone_placeholder') }}" required>
+                    @else
                     <span class="checkout-phone-prefix" aria-label="{{ __('store.phone_country') }} +971">
                         <svg width="30" height="20" viewBox="0 0 30 20" aria-hidden="true" focusable="false"><path fill="#00843d" d="M0 0h30v7H0z"/><path fill="#fff" d="M0 7h30v6H0z"/><path fill="#000" d="M0 13h30v7H0z"/><path fill="#ef3340" d="M0 0h8v20H0z"/></svg>
                         <span aria-hidden="true">+971</span>
                     </span>
                     <input class="checkout-phone-input" name="phone" type="tel" value="{{ is_string(old('phone')) ? preg_replace('/^\+971/', '', old('phone')) : '' }}" inputmode="tel" autocomplete="tel-national" dir="ltr" placeholder="{{ __('store.phone_placeholder') }}" pattern="(?:\+971|00971|971|0)?5[024568][0-9]{7}" title="{{ __('store.phone_invalid') }}" @error('phone') aria-invalid="true" @enderror required>
+                    @endif
                 </span>
                 @error('phone')<small class="field-error">{{ $message }}</small>@enderror
             </label>
             <div class="checkout-manual-fields full" data-manual-fields @if(!$manualAddressMode) hidden @endif>
-                <label><span>{{ __('store.emirate') }} *</span><select name="city" autocomplete="address-level2" required data-manual-input data-shipping-city @disabled(!$manualAddressMode)><option value="" disabled @selected(! old('city'))>{{ __('store.select_emirate') }}</option>@foreach(__('store.emirates') as $emirateValue => $emirateLabel)<option value="{{ $emirateValue }}" @selected(old('city') === $emirateValue)>{{ $emirateLabel }}</option>@endforeach</select>@error('city')<small class="field-error">{{ $message }}</small>@enderror</label>
-                <label><span>{{ __('store.address') }} *</span><textarea name="address" autocomplete="street-address" placeholder="{{ __('store.manual_address_placeholder') }}" required data-manual-input data-delivery-address @disabled(!$manualAddressMode)>{{ old('address') }}</textarea>@error('address')<small class="field-error">{{ $message }}</small>@enderror</label>
+                @if($deliveryCheckout && $marketCode !== 'AE')
+                <label><span>{{ __('store.city') }} *</span><input name="city" list="delivery-cities" value="{{ $delivery['city'] }}" maxlength="120" required autocomplete="address-level2" data-manual-input data-shipping-city @disabled(!$manualAddressMode)>
+                    <datalist id="delivery-cities">@foreach($country['regions'] as $city)<option value="{{ __('store-delivery.cities.'.$city) }}"></option>@endforeach</datalist>
+                </label>
+                @else
+                <label><span>{{ __('store.emirate') }} *</span><select name="city" autocomplete="address-level2" required data-manual-input data-shipping-city @disabled(!$manualAddressMode)><option value="" disabled @selected(! old('city'))>{{ __('store.select_emirate') }}</option>@foreach(__('store.emirates') as $emirateValue => $emirateLabel)<option value="{{ $emirateValue }}" @selected(($deliveryCheckout ? $delivery['city'] : old('city')) === $emirateValue)>{{ $emirateLabel }}</option>@endforeach</select>@error('city')<small class="field-error">{{ $message }}</small>@enderror</label>
+                @endif
+                @if($deliveryCheckout)<label><span>{{ __('store-delivery.area') }}</span><input type="text" name="area" autocomplete="address-level3" maxlength="160" value="{{ $delivery['area'] ?? '' }}" data-manual-input @disabled(!$manualAddressMode)>@error('area')<small class="field-error">{{ $message }}</small>@enderror</label>@endif
+                <label><span>{{ __('store.address') }} *</span><textarea name="address" autocomplete="street-address" placeholder="{{ __('store.manual_address_placeholder') }}" required data-manual-input data-delivery-address @disabled(!$manualAddressMode)>{{ $deliveryCheckout ? $delivery['address'] : old('address') }}</textarea>@error('address')<small class="field-error">{{ $message }}</small>@enderror</label>
                 <button class="location-mode-button" type="button" data-use-map-location>{{ __('store.choose_on_map') }}</button>
             </div>
-            <label class="full"><span>{{ __('store.note') }}</span><textarea name="note" placeholder="{{ __('store.note_placeholder') }}">{{ old('note') }}</textarea>@error('note')<small class="field-error">{{ $message }}</small>@enderror</label>
+            <label class="full"><span>{{ __('store.note') }}</span><textarea name="note" placeholder="{{ __('store.note_placeholder') }}">{{ $deliveryCheckout ? ($delivery['note'] ?? '') : old('note') }}</textarea>@error('note')<small class="field-error">{{ $message }}</small>@enderror</label>
         </div>
         <h3>{{ __('store.payment_method') }}</h3>
         <div class="payment-methods-grid">
@@ -120,6 +196,8 @@
         </div>
         @error('payment_method')<small class="field-error">{{ $message }}</small>@enderror
         @error('cart')<small class="field-error">{{ $message }}</small>@enderror
+        @if($deliveryCheckout && !$selectedPaymentMethod)<small class="field-error">{{ __('store.payment_unavailable') }}</small>@endif
+        @unless($deliveryCheckout)
         <div class="checkout-details-modal" data-bnpl-modal
             data-hint-tabby="{{ __('store.bnpl_details_hint_tabby') }}"
             data-hint-tamara="{{ __('store.bnpl_details_hint_tamara') }}"
@@ -177,6 +255,7 @@
             </section>
         </div>
         <noscript><div class="checkout-details-noscript"><label>{{ __('store.customer_name') }}<input name="customer_name" value="{{ old('customer_name') }}"></label><label>{{ __('store.email') }}<input type="email" name="email" value="{{ old('email') }}"></label><label>{{ __('store.postal_code') }}<input name="postal_code" value="{{ old('postal_code') }}"></label></div></noscript>
+        @endunless
     </form>
     <div class="checkout-sidebar">
         <aside class="order-box">
@@ -192,10 +271,14 @@
                         @endif
                     </span>
                     <span class="summary-item-copy">{{ $item['product']->localized('name') }} @if($item['variant']) — {{ $item['variant']->localized('name') }} @endif × {{ $item['quantity'] }}</span>
-                    <strong>@if($marketCartPreview ?? false)<bdi>{{ $item['total'] }} {{ $marketCartQuote['currency'] }}</bdi>@else{{ number_format($item['total'], 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}@endif</strong>
+                    <strong>@if($marketCartPreview ?? false){{ $item['total'] }} {{ $marketCartQuote['currency'] }}@else{{ number_format($item['total'], 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}@endif</strong>
                 </div>
             @endforeach
-            @if($marketCartPreview ?? false)
+            @if($deliveryCheckout)
+                <div><span>{{ __('store.shipping') }}</span><strong data-shipping-amount>{{ $shipping['free'] ? __('store.free_shipping') : $shipping['fee'].' '.$marketCurrency }}</strong></div>
+                <p class="checkout-shipping-message" data-shipping-message hidden></p>
+                <div class="order-total"><span>{{ __('store.total') }}</span><strong data-checkout-total>{{ $marketCartQuote['total'] }} {{ $marketCurrency }}</strong></div>
+            @elseif($marketCartPreview ?? false)
                 @include('partials.market-cart-totals', ['quote' => $marketCartQuote])
             @else
             <div><span>{{ __('store.shipping') }}</span><strong data-shipping-amount>{{ $shipping['is_free'] ? __('store.free_shipping') : number_format($shipping['fee'], 2).' '.($storeSettings['currency'] ?? 'MAD') }}</strong></div>
@@ -213,8 +296,9 @@
         </aside>
         <div class="checkout-submit-bar">
             <span><small>{{ __('store.total') }}</small><strong data-checkout-total>@if($marketCartPreview ?? false)<bdi>{{ $marketCartQuote['total'] }} {{ $marketCartQuote['currency'] }}</bdi>@else{{ number_format($subtotal + $shipping['fee'] + $selectedPaymentFee, 2) }} {{ $storeSettings['currency'] ?? 'MAD' }}@endif</strong></span>
-            <button class="btn" type="submit" form="checkout-order-form" data-submit-label="{{ __('store.place_order') }}" data-loading-label="{{ __('store.processing_order') }}">{{ __('store.place_order') }} <x-store-icon name="arrow" size="18"/></button>
+            <button class="btn" type="submit" form="checkout-order-form" @disabled($deliveryCheckout && !$selectedPaymentMethod) data-submit-label="{{ __('store.place_order') }}" data-loading-label="{{ __('store.processing_order') }}">{{ __('store.place_order') }} <x-store-icon name="arrow" size="18"/></button>
         </div>
     </div>
 </section>
+@endif
 @endsection

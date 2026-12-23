@@ -60,6 +60,18 @@ class LocalGeoIpCountryHintTest extends TestCase
         file_put_contents($this->file, hex2bin('000011000011').str_repeat("\0", 16).$record."\xab\xcd\xefMaxMind.com".$map);
     }
 
+    public function test_preflight_reads_country_metadata_without_performing_a_visitor_lookup(): void
+    {
+        $hint = new LocalGeoIpCountryHint;
+        $this->assertFalse($hint->hasUsableDatabase());
+        $this->fixture('OM');
+        $this->assertTrue($hint->hasUsableDatabase());
+        $this->fixture('OM', 'GeoLite2-City');
+        $this->assertFalse($hint->hasUsableDatabase());
+        file_put_contents($this->file, 'invalid local fixture');
+        $this->assertFalse($hint->hasUsableDatabase());
+    }
+
     public function test_real_reader_decodes_only_location_country_in_supported_markets(): void
     {
         foreach (['AE', 'QA', 'OM', 'XX', 'FR', null] as $country) {

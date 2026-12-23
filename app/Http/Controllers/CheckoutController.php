@@ -35,6 +35,9 @@ class CheckoutController extends Controller
 
     public function create(ShippingService $shipping): View|RedirectResponse
     {
+        if (MarketCart::enabled() && app(MarketCart::class)->raw(request()) === []) {
+            return redirect(\App\Support\MarketLinks::route('cart.index'))->withErrors(['cart' => __('store.empty_cart')]);
+        }
         if (MarketCheckout::enabled()) {
             return view('store.market-delivery-checkout', app(MarketCheckout::class)->data(request()));
         }

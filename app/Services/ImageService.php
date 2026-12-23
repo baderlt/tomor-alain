@@ -217,8 +217,8 @@ class ImageService
 
     private function assertGdMemoryBudget(UploadedFile $file, array $profile): void
     {
-        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
-        if ($limit < 0) {
+        $remaining = $this->remainingGdMemory();
+        if ($remaining === null) {
             return;
         }
         [$width, $height] = getimagesize($file->getRealPath());
@@ -226,9 +226,16 @@ class ImageService
         // Allow for decoding, EXIF rotation, the largest canvas and encoder
         // buffers before GD allocates memory that could cause an uncatchable fatal.
         $required = $file->getSize() + $width * $height * (12 + 8 * $scale * $scale) + 16 * 1024 * 1024;
-        if (memory_get_usage(true) + $required > $limit) {
+        if ($required > $remaining) {
             throw new RuntimeException('Insufficient memory to process this image safely with GD.');
         }
+    }
+
+    protected function remainingGdMemory(): ?int
+    {
+        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+
+        return $limit < 0 ? null : max(0, $limit - memory_get_usage(true));
     }
 
     private function encodeGd(\GdImage $image, int $targetBytes): string

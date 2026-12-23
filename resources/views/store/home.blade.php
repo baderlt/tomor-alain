@@ -140,7 +140,7 @@
     </div>
 </section>
 
-@if(!($marketPreview ?? false) && $storefrontHomePaymentMethods->isNotEmpty())
+@if($storefrontHomePaymentMethods->isNotEmpty())
     <section class="container store-payment-home-section">
         @include('partials.payment-methods-strip', ['methods' => $storefrontHomePaymentMethods, 'context' => 'home'])
     </section>

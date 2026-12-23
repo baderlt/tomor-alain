@@ -7,7 +7,7 @@ use DomainException;
 use SensitiveParameter;
 
 /**
- * Dormant, pure Twilio Messages/Content descriptor. There is deliberately NO sender, HTTP client or real token support.
+ * Pure Twilio Messages/Content descriptor; only the explicitly approved staging adapter performs HTTP.
  * An HX SID alone says nothing about its placeholders or WhatsApp approval; this requires an explicitly reviewed manifest.
  * The legacy 9-slot confirmation/8-slot failure templates are not interchangeable with this market contract.
  * https://www.twilio.com/docs/content/send-templates-created-with-the-content-template-builder
@@ -28,7 +28,7 @@ final class TwilioContentWire
         array $manifest)
     {
         self::check(preg_match('/^AC[0-9a-fA-F]{32}$/D',$accountSid)===1
-            && preg_match('/^stage-fixture-[A-Za-z0-9_.:-]{1,128}$/D',$fixtureToken)===1
+            && preg_match('/^(?:stage-fixture-[A-Za-z0-9_.:-]{1,128}|[0-9a-fA-F]{32})$/D',$fixtureToken)===1
             && preg_match('/^\+[1-9][0-9]{7,14}$/D',$sender)===1);
         self::check(($manifest['schema']??null)===self::SCHEMA && ($manifest['slots']??null)===self::SLOTS
             && ($manifest['reviewed']??null)===true && is_string($manifest['content_sid']??null)

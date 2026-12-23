@@ -93,6 +93,28 @@ class MarketPaymentFlowTest extends TestCase
         return $this->postJson(route('checkout.market.order'),$body);
     }
 
+    public function test_unsettled_attempt_is_not_released_on_failure_and_late_money_is_manually_reviewed(): void
+    {
+        [,,$o,$a]=$this->online('OM'); $id=$a->public_id;
+        $close=fn($reason)=>$this->artisan('market-stock:close',['order'=>$o->id,'reason'=>$reason,'--apply'=>true]);
+        $close('cancelled')->assertFailed(); // Waiting for initial confirmation.
+        $this->simulate($id,'failed')->assertOk();
+        $this->assertSame(5,(int)$this->product->fresh()->stock); // A failed attempt alone has not restocked.
+        $close('expired')->assertFailed();
+        $this->travel(25)->hours();
+        $close('expired')->expectsOutput('released')->assertSuccessful();
+        $stock=(int)$this->product->fresh()->stock;
+        $this->assertGreaterThan(5,$stock);
+        $this->retry($id)->assertStatus(409);
+        $this->simulate($id,'paid')->assertOk();
+        $this->assertTrue((bool)$a->fresh()->reconciliation_required);
+        $this->assertSame('cancelled',$o->fresh()->status);
+        $this->assertSame('pending',$o->fresh()->payment_status);
+        $close('expired')->expectsOutput('already_released')->assertSuccessful();
+        $this->assertSame($stock,(int)$this->product->fresh()->stock);
+        $this->noExternalEffects();
+    }
+
     private function noExternalEffects(): void
     {
         Http::assertNothingSent(); Notification::assertNothingSent(); Mail::assertNothingSent(); Queue::assertNothingPushed();
@@ -320,6 +342,36 @@ class MarketPaymentFlowTest extends TestCase
         $this->assertSame($snapshot,$order->fresh()->market_order_snapshot);
         $this->assertNotSame('paid',$order->fresh()->payment_status);$this->assertNull($order->fresh()->paid_at);
         $this->assertSame(1,MarketPaymentAttempt::count()); $this->originalStockConsumedOnlyOnce();
+    }
+
+    public function test_legacy_bnpl_configuration_does_not_advertise_unsafely_on_any_new_market_checkout(): void
+    {
+        // Plausibly configured but synthetic UAE legacy merchants. No provider is contacted.
+        foreach ([
+            'tabby' => ['merchant_code'=>'ae', 'test_secret_key'=>'phase9-fixture-tabby','test_webhook_secret'=>'phase9-fixture-hook'],
+            'tamara' => ['test_api_token'=>'phase9-fixture-tamara','test_notification_token'=>'phase9-fixture-notice'],
+        ] as $method => $settings) {
+            \App\Models\PaymentMethod::where('code',$method)->firstOrFail()->update([
+                'is_active'=>true,'is_live'=>false,'settings'=>$settings+['min_amount'=>1,'max_amount'=>100000],
+            ]);
+        }
+        foreach (['AE','QA','OM'] as $market) {
+            $this->choose($market);
+            $page = $this->get(route('checkout.create'))->assertOk();
+            $dom = new \DOMDocument();
+            @$dom->loadHTML('<?xml encoding="UTF-8">'.$page->getContent());
+            $xpath = new \DOMXPath($dom);
+            $choices = $this->review($market)->assertOk()->json('deliveryPaymentChoices');
+            foreach (['tabby','tamara'] as $method) {
+                $this->assertArrayNotHasKey($method,$choices);
+                $this->assertSame(0,$xpath->query("//input[@name='payment_method' and @value='".$method."']")->length);
+            }
+            $this->assertSame($this->raw,session('cart.items'));
+        }
+        $this->assertSame(0,Order::count());
+        $this->assertSame(0,MarketPaymentAttempt::count());
+        $this->assertSame(8,$this->product->fresh()->stock);
+        Http::assertNothingSent(); Mail::assertNothingSent(); Queue::assertNothingPushed();
     }
 
     public function test_existing_emirates_bnpl_orders_keep_their_legacy_routes_and_are_not_sandbox_attempts(): void

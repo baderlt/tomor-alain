@@ -116,7 +116,7 @@ class MarketCartQuoteTest extends TestCase
             $this->assertFalse($out['shipping']['city_free']);
             $this->assertSame('2.114', $out['total']);
         }
-        foreach ([' MUSCAT ', 'صلالة'] as $city) {
+        foreach ([' MUSCAT ', 'صلالة', 'مسقط', 'Mascate', 'Salalah'] as $city) {
             $ship = $this->quote($r, $m, $city, 'OM')['shipping'];
             $this->assertTrue($ship['city_free']);
             $this->assertSame('0.000', $ship['fee']);

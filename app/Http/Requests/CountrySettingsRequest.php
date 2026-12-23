@@ -35,7 +35,7 @@ class CountrySettingsRequest extends FormRequest
             'twilio_to' => [$required, 'string', 'regex:'.$phone],
             'cod_enabled' => ['required', 'boolean'],
             'myfatoorah_enabled' => ['required', 'boolean'],
-            'myfatoorah_environment' => ['required', Rule::in(['test', 'live'])],
+            'myfatoorah_environment' => [Rule::requiredIf($this->boolean('myfatoorah_enabled')), 'nullable', Rule::in(['test', 'live'])],
             'tabby_enabled' => ['sometimes', 'boolean', Rule::prohibitedIf(! $default)],
             'tamara_enabled' => ['sometimes', 'boolean', Rule::prohibitedIf(! $default)],
             'country_credentials' => ['sometimes', 'array:test_api_key,live_api_key,test_webhook_secret,live_webhook_secret'],

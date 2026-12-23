@@ -168,6 +168,48 @@ class MarketCartShippingTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_cart_and_drawer_keep_the_original_layout_for_local_converted_and_unavailable_lines(): void
+    {
+        config(['storefront_country.checkout_preview' => true]);
+        $this->withSession(['cart.items' => $raw = $this->storedCart()]);
+        $this->select('OM');
+        $this->variant->countryPrices()->detach('OM');
+        $market = Country::findOrFail('OM');
+        $market->update(['exchange_rate' => '0.10000000']);
+        $seen = $this->cart();
+        $converted = $seen->viewData('marketCartQuote');
+        // Local promo wins (3.129 OMR); only the variant without a local row converts (5.25 AED).
+        $this->assertSame('3.129', $converted['items'][$this->simpleKey]['price']);
+        $this->assertSame('0.525', $converted['items'][$this->variantKey]['price']);
+        $seen->assertSee('modern-cart-layout')->assertSee('drawer-items')->assertSee('0.525 OMR')
+            ->assertDontSee(__('store-cart-market.unpriced'));
+        $market->update(['exchange_rate' => null]);
+        $page = $this->cart();
+        $unpriced = $page->viewData('marketCartQuote');
+        $this->assertNull($unpriced['total']);
+        $this->assertNull($unpriced['items'][$this->variantKey]['price']);
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">'.$page->getContent());
+        $xpath = new \DOMXPath($dom);
+        foreach (['modern-cart-item', 'drawer-item'] as $rowClass) {
+            $this->assertSame(2, $xpath->query("//article[@class='".$rowClass."']")->length);
+            $bad = "//article[@class='".$rowClass."' and @data-market-cart-key='".$this->variantKey."']";
+            $this->assertStringContainsString(__('store-cart-market.unpriced'), $xpath->query($bad)->item(0)->textContent);
+            $this->assertStringNotContainsString('0.000 OMR', $xpath->query($bad)->item(0)->textContent);
+            $this->assertSame(1, $xpath->query($bad."//form[.//input[@value='DELETE']]")->length);
+            $good = "//article[@class='".$rowClass."' and @data-market-cart-key='".$this->simpleKey."']";
+            $this->assertStringContainsString('3.129 OMR', $xpath->query($good)->item(0)->textContent);
+        }
+        foreach (['modern-order-summary','drawer-summary'] as $summary) {
+            $selector = "//*[@class='".$summary."']";
+            $this->assertSame(1, $xpath->query($selector."//button[@disabled and @aria-disabled='true']")->length);
+            $this->assertSame(0, $xpath->query($selector."//a[contains(@href,'/checkout')]")->length);
+        }
+        $this->assertSame(1, $xpath->query("//*[@data-mobile-cart]")->length);
+        $this->assertSame($raw, session('cart.items'));
+        Http::assertNothingSent(); Mail::assertNothingSent(); Queue::assertNothingPushed();
+    }
+
     public function test_unpriced_or_disabled_variant_is_retained_with_no_partial_total_and_no_payment(): void
     {
         $this->withSession(['cart.items' => $raw = $this->storedCart()]);

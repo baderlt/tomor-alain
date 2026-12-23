@@ -2,6 +2,7 @@
 
 namespace App\Services\Storefront;
 
+use App\Models\Country;
 use App\Models\Order;
 use DomainException;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -33,6 +34,33 @@ final class MarketOrderReview
         return $this->mac('market-order-session:'.$r->session()->getId());
     }
 
+    /** Only method names leave this service. Account fingerprints stay in the encrypted review. */
+    public function availableMethods(string $code, ?string $total = null): array
+    {
+        return array_keys($this->methods($code, $total));
+    }
+
+    private function methods(string $code, ?string $total): array
+    {
+        if (! MarketOrderWriter::enabled() || ! isset(Country::PAYMENT_REGIONS[$code])) {
+            return [];
+        }
+        $country = Country::whereKey($code)->first(['code', 'currency', 'is_active', 'checkout_settings']);
+        if (! $country || ! $country->is_active) {
+            return [];
+        }
+        $methods = $this->writer->canOfferCod($country) ? ['cod' => null] : [];
+        if (MarketPayments::enabled() && ($total === null || preg_match('/[1-9]/', $total) === 1)) {
+            try {
+                $methods['myfatoorah'] = MarketPaymentProfiles::profile($country)['account_fingerprint'];
+            } catch (DomainException) {
+                // Never substitute a different country's merchant account.
+            }
+        }
+
+        return $methods;
+    }
+
     public function offer(Request $r,array $details,array $q): array
     {
         $s=$r->session(); $s->forget(self::PENDING);
@@ -41,13 +69,7 @@ final class MarketOrderReview
             'deliveryCanStageOrder'=>false,'deliveryStageKey'=>null,'deliveryStageToken'=>null,'deliveryStageAmounts'=>null];
         if (! MarketOrderWriter::enabled() || $s->has('checkout.tabby_pending_order') || ! $q['available']
             || $s->get('storefront.delivery_confirmed')!==$q['code']) {return $data;}
-        $methods=[];
-        if ($this->writer->canOffer($q['code'])) {$methods['cod']=null;}
-        if ($p9 && preg_match('/[1-9]/',(string)$q['total'])===1) {
-            $country=\App\Models\Country::whereKey($q['code'])->first(['code','currency','is_active','checkout_settings']);
-            try { if ($country) {$methods['myfatoorah']=MarketPaymentProfiles::profile($country)['account_fingerprint'];} }
-            catch (DomainException) { /* Hide misconfigured/disabled merchants; never fall back to another account. */ }
-        }
+        $methods = $this->methods($q['code'], $q['total']);
         $key=(string)Str::uuid(); $intents=[];
         // All payment choices share one idempotency key, but each envelope binds one reviewed method and account.
         foreach($methods as $method=>$account) {
@@ -113,6 +135,10 @@ final class MarketOrderReview
         if (! $completed) { $s->put(self::LAST,['key'=>$key,'intent'=>$intent,'until'=>now()->addMinutes(30)->timestamp]); }
         if ($method==='myfatoorah') {
             $a=\App\Models\MarketPaymentAttempt::where('order_id',$order->id)->orderByDesc('attempt_number')->firstOrFail();
+            if ($a->mode===\App\Services\Payments\HostedMarketGateway::MODE) {
+                app(\App\Services\Payments\HostedMarketGateway::class)->issue($a);
+                $a->refresh();
+            }
             return ['replayed'=>!$new,'payment'=>app(MarketPayments::class)->present($a)];
         }
         return $this->receipt($order,!$new);

@@ -12,7 +12,7 @@ final class MarketNotificationOutbox extends Model
     public const REASONS = [
         'recipient_missing', 'recipient_changed', 'claim_uncertain', 'invalid_state', 'retry_exhausted',
         'invalid_event', 'invalid_destination', 'recipient_unavailable', 'event_obsolete', 'invalid_snapshot',
-        'outcome_unknown', 'pre_accept_failure',
+        'outcome_unknown', 'pre_accept_failure', 'transport_unavailable',
     ];
 
     protected $table = 'market_notification_outbox';
@@ -20,7 +20,7 @@ final class MarketNotificationOutbox extends Model
     protected $fillable = [
         'order_id', 'event_key', 'event_type', 'channel', 'country_code', 'currency',
         'recipient_fingerprint', 'status', 'attempts', 'available_at', 'lease_token',
-        'lease_expires_at', 'accepted_at', 'last_error_code',
+        'lease_expires_at', 'accepted_at', 'last_error_code', 'transport',
     ];
 
     protected $hidden = ['recipient_fingerprint', 'lease_token'];
@@ -45,7 +45,7 @@ final class MarketNotificationOutbox extends Model
         });
         static::updating(static function (self $notice) {
             if ($notice->isDirty(['order_id', 'event_key', 'event_type', 'channel', 'country_code',
-                'currency', 'recipient_fingerprint'])) {
+                'currency', 'recipient_fingerprint','transport'])) {
                 throw new LogicException('Notification event, market and destination are immutable.');
             }
         });

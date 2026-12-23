@@ -229,7 +229,7 @@
                 <label class="detail-quantity" for="quantity"><span>{{ __('store.quantity') }}</span><input id="quantity" type="number" name="quantity" value="1" min="1" max="100"></label>
                 <div class="detail-purchase-actions">
                     <button class="btn btn-wide" data-add-cart-button data-purchase-button data-loading-label="{{ __('store.adding_to_cart') }}" @disabled(! ($marketPreview ? ($offer['in_stock'] ?? false) : $product->in_stock) || ($product->has_variants && ! $initialVariant))><x-store-icon name="cart" size="19"/> {{ __('store.add_to_cart') }}</button>
-                    @if(!($marketCartPreview ?? false) || (($marketCanBuy ?? false) && ($marketCartQuote['available'] ?? false)))
+                    @if(!($marketCartPreview ?? false) || ($marketCheckoutPreview ?? false) || (($marketCanBuy ?? false) && ($marketCartQuote['available'] ?? false)))
                     <button class="btn btn-wide buy-now-button" name="buy_now" value="1" data-buy-now data-purchase-button data-loading-label="{{ __('store.opening_checkout') }}" data-checkout-url="{{ \App\Support\MarketLinks::route('checkout.create') }}" @disabled(! ($marketPreview ? ($offer['in_stock'] ?? false) : $product->in_stock) || ($product->has_variants && ! $initialVariant))>
                         <span class="buy-now-pulse" aria-hidden="true"></span>
                         <x-store-icon name="arrow" size="19"/> {{ __('store.buy_now') }}
@@ -242,14 +242,14 @@
             @endif
         @if($canSubmit)</form>@else</div>@endif
 
-        @if(! $marketPreview)
+        @if($storefrontPaymentMethods->isNotEmpty())
             @include('partials.payment-methods-strip', ['methods' => $storefrontPaymentMethods, 'context' => 'product'])
         @endif
 
-        @if(! $marketPreview && (($shippingQuote['threshold'] ?? 0) > 0 || ($shippingQuote['free_cities'] ?? []) !== []))
+        @if((($shippingQuote['threshold'] ?? 0) > 0 || ($shippingQuote['free_cities'] ?? []) !== []))
             <div class="product-shipping-benefits">
                 @if(($shippingQuote['threshold'] ?? 0) > 0)
-                    <div><x-store-icon name="truck" size="21"/><span>{{ __('store.free_shipping_from', ['amount' => number_format($shippingQuote['threshold'], 2).' '.($storeSettings['currency'] ?? 'MAD')]) }}</span></div>
+                    <div><x-store-icon name="truck" size="21"/><span>{{ __('store.free_shipping_from', ['amount' => $marketPreview ? $shippingQuote['threshold'].' '.$marketCurrency : number_format($shippingQuote['threshold'], 2).' '.($storeSettings['currency'] ?? 'MAD')]) }}</span></div>
                 @endif
                 @if(($shippingQuote['free_cities'] ?? []) !== [])
                     <div><x-store-icon name="check" size="21"/><span>{{ __('store.free_shipping_cities', ['cities' => implode(', ', $shippingQuote['free_cities'])]) }}</span></div>

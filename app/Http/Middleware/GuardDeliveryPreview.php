@@ -32,7 +32,7 @@ final class GuardDeliveryPreview
         // Unlike Request::input/all, body-only data cannot take values from the query string.
         $body = $request->isJson() ? $request->json()->all() : $request->request->all();
         $query = $request->query->all();
-        $fields = $switch ? ['country', 'confirm_change'] : ['delivery_country', 'latitude', 'longitude', 'location_country', 'location_confirmed'];
+        $fields = $switch ? ['country', 'confirm_change'] : ['delivery_country', 'note', 'latitude', 'longitude', 'location_country', 'location_confirmed'];
         if (array_diff(array_keys($body), ['_token', 'storefront_market', 'cart_revision'], $fields, self::CONTACT)
             || $request->allFiles() !== [] || array_diff(array_keys($query), ['country'])
             || (array_key_exists('country', $query) && (! is_string($query['country']) || ! isset(self::CURRENCIES[strtoupper($query['country'])])))) {

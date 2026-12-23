@@ -33,11 +33,11 @@ class Order extends Model
             if ($order->wasChanged('status')) {
                 StorefrontCache::previewCatalogChanged();
             }
-            Cache::forget('admin.header.orders');
+            Cache::forget('admin.header.real-orders.v2');
             StorefrontCache::flushBestSellers();
         });
         static::deleted(function () {
-            Cache::forget('admin.header.orders');
+            Cache::forget('admin.header.real-orders.v2');
             StorefrontCache::flushBestSellers();
         });
     }

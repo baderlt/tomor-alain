@@ -9,7 +9,24 @@ class StorefrontPaymentMethods
 {
     public function active(): Collection
     {
-        return PaymentMethod::activeCheckoutMethods()->map(function (PaymentMethod $method) {
+        return $this->present(PaymentMethod::activeCheckoutMethods());
+    }
+
+    public function market(array $market): Collection
+    {
+        if (! Storefront\MarketOrderWriter::enabled() || empty($market['marketCode'])) {
+            return collect();
+        }
+        $methods = app(Storefront\MarketOrderReview::class)->availableMethods(
+            $market['marketCode'], ! empty($market['marketCartQuote']['count']) ? $market['marketCartQuote']['total'] : null
+        );
+
+        return $this->present(collect($methods)->map(fn ($code) => new PaymentMethod(['code' => $code])));
+    }
+
+    private function present(Collection $methods): Collection
+    {
+        return $methods->map(function (PaymentMethod $method) {
             $code = $method->code;
             $logo = match ($code) {
                 'myfatoorah' => 'myfatoorah-logo-white.png',

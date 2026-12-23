@@ -72,12 +72,43 @@ class DynamicMarketCheckoutTest extends TestCase
         ]+$this->marker());
     }
 
+    public function test_transitional_ae_checkout_does_not_offer_disabled_cod_or_issue_order_authority(): void
+    {
+        $this->choose('AE')->assertSuccessful();
+        $country=Country::findOrFail('AE');
+        $country->forceFill(['checkout_settings'=>['cod_enabled'=>false]])->save();
+        $this->get(route('checkout.create'))->assertOk()->assertDontSee('value="cod"',false);
+        $this->review('AE','AE','501234567')->assertOk()->assertJsonPath('deliveryCanTestCod',false);
+        $country->forceFill(['checkout_settings'=>null])->save();
+        \App\Models\PaymentMethod::where('code','cod')->firstOrFail()->update(['is_active'=>false]);
+        $this->get(route('checkout.create'))->assertOk()->assertDontSee('value="cod"',false);
+        $this->review('AE','AE','501234567')->assertOk()->assertJsonPath('deliveryCanTestCod',false);
+        $this->unchanged();
+    }
+
     private function unchanged(): void
     {
         $this->assertSame($this->raw, session('cart.items'));
         $this->assertEquals(7,$this->item->fresh()->stock);
         $this->assertSame(0,Order::count());
         Http::assertNothingSent(); Mail::assertNothingSent(); Queue::assertNothingPushed(); Notification::assertNothingSent();
+    }
+
+    public function test_noscript_checkout_confirms_destination_and_reviews_manual_district_and_address_without_a_pin(): void
+    {
+        $page = $this->get('/checkout')->assertOk();
+        $page->assertSee('manual-checkout-title')->assertSee('data-map-streets')->assertSee('data-map-resolve');
+        $this->post(route('checkout.delivery.country'), ['country'=>'OM'] + $this->marker())->assertOk()
+            ->assertSee('data-manual-delivery-review')->assertSee('autocomplete="address-level3"', false);
+        $data = ['delivery_country'=>'OM','contact_country'=>'QA','phone'=>'+97455123456',
+            'city'=>'Muscat','area'=>'Synthetic District','address'=>'Synthetic House','postal_code'=>'123'];
+        $review = $this->post(route('checkout.delivery.review'), $data + $this->marker())->assertOk();
+        $this->assertTrue($review->viewData('deliveryReviewed'));
+        $this->assertSame('Synthetic District',$review->viewData('delivery')['area']);
+        $this->assertSame('Synthetic House',$review->viewData('delivery')['address']);
+        $this->assertSame('OMR',$review->viewData('marketCartQuote')['currency']);
+        $this->assertNull($review->viewData('deliveryMapsUrl'));
+        $this->unchanged();
     }
 
     public function test_delivery_is_not_confirmed_by_browsing_language_or_country_hint_and_unconfirmed_review_cannot_write(): void

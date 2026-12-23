@@ -3,6 +3,7 @@
     $canBuy = !$marketPreview || (($marketCartPreview ? $marketCartCanEdit : $marketCanBuy) && ($offer['available'] ?? false));
     $currency = $marketPreview ? ($offer['currency'] ?? null) : $storeSettings['currency'] ?? \App\Models\Setting::valueOf('currency', 'MAD');
     $hasDiscount = !$marketPreview && $product->promo_price && (float) $product->promo_price > 0 && (float) $product->promo_price < (float) $product->price;
+    $marketSale = $marketPreview && ! $product->has_variants && ($offer['promo_price'] ?? null) !== null && ($offer['price'] ?? 0) > 0;
     $cartQuantity = (int) collect($cartItems)->sum(
         fn (array $item) => ($item['product'] ?? null)?->is($product) ? $item['quantity'] : 0
     );
@@ -25,8 +26,8 @@
         @else
             <span class="product-placeholder" aria-hidden="true">M</span>
         @endif
-        @if($hasDiscount)
-            <span class="product-sale-badge">-{{ round((1 - $product->promo_price / $product->price) * 100) }}%</span>
+        @if($marketSale)<span class="product-sale-badge">-{{ round((1 - $offer['promo_price'] / $offer['price']) * 100) }}%</span>
+        @elseif($hasDiscount)<span class="product-sale-badge">-{{ round((1 - $product->promo_price / $product->price) * 100) }}%</span>
         @endif
         @unless($marketPreview ? ($offer['in_stock'] ?? false) : $product->in_stock)
             <span class="catalog-stock-badge">{{ __('store.out_of_stock') }}</span>

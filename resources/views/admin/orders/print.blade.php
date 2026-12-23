@@ -1,10 +1,12 @@
+@use('App\Support\AdminOrderDisplay')
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     @php
         $settings = \App\Models\Setting::allCached();
         $storeName = $settings['store_name'] ?? config('app.name');
-        $currency = $order->currency ?: ($settings['currency'] ?? 'MAD');
+        $currency = $order->currency ?: __('reporting.unknown_currency');
+        $deliveryCountry = AdminOrderDisplay::country($order->delivery_country_code);
     @endphp
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -107,6 +109,7 @@
                 <h2>{{ __('admin.customer_delivery') }}</h2>
                 <div class="info-line"><span>{{ __('admin.name') }}</span><strong>{{ $order->customer_name }}</strong></div>
                 <div class="info-line"><span>{{ __('admin.phone') }}</span><strong>{{ $order->phone }}</strong></div>
+                <div class="info-line"><span>{{ __('admin.delivery_country') }}</span><strong>{{ $deliveryCountry }}</strong></div>
                 <div class="info-line"><span>{{ __('admin.city') }}</span><strong>{{ $order->city }}</strong></div>
                 <div class="info-line"><span>{{ __('admin.address') }}</span><strong>{{ $order->address }}</strong></div>
             </div>
@@ -114,7 +117,7 @@
 
         <section class="cod-box">
             <span>{{ __('admin.amount_collect_delivery') }}</span>
-            <strong>{{ number_format((float) $order->total, 2) }} {{ $currency }}</strong>
+            <strong><bdi dir="ltr">{{ AdminOrderDisplay::amount($order->total, $currency) }} {{ $currency }}</bdi></strong>
         </section>
 
         <table>
@@ -136,17 +139,17 @@
                         </td>
                         <td>{{ $item->sku }}</td>
                         <td>{{ $item->quantity }}</td>
-                        <td>{{ number_format((float) $item->unit_price, 2) }} {{ $currency }}</td>
-                        <td>{{ number_format((float) $item->line_total, 2) }} {{ $currency }}</td>
+                        <td>{{ AdminOrderDisplay::amount($item->unit_price, $currency) }} {{ $currency }}</td>
+                        <td>{{ AdminOrderDisplay::amount($item->line_total, $currency) }} {{ $currency }}</td>
                     </tr>
                 @endforeach
             </tbody>
         </table>
 
         <section class="totals">
-            <div><span>{{ __('admin.subtotal') }}</span><strong>{{ number_format((float) $order->subtotal, 2) }} {{ $currency }}</strong></div>
-            <div><span>{{ __('admin.shipping') }}</span><strong>{{ (float) $order->shipping_total > 0 ? number_format((float) $order->shipping_total, 2).' '.$currency : __('admin.free') }}</strong></div>
-            <div><span>{{ __('admin.total_cod') }}</span><strong>{{ number_format((float) $order->total, 2) }} {{ $currency }}</strong></div>
+            <div><span>{{ __('admin.subtotal') }}</span><strong>{{ AdminOrderDisplay::amount($order->subtotal, $currency) }} {{ $currency }}</strong></div>
+            <div><span>{{ __('admin.shipping') }}</span><strong>{{ (float) $order->shipping_total > 0 ? AdminOrderDisplay::amount($order->shipping_total, $currency).' '.$currency : __('admin.free') }}</strong></div>
+            <div><span>{{ __('admin.total_cod') }}</span><strong>{{ AdminOrderDisplay::amount($order->total, $currency) }} {{ $currency }}</strong></div>
         </section>
 
         <section class="footer-note">
@@ -166,6 +169,7 @@
                     <div class="info-line"><span>{{ __('admin.phone') }}</span><strong>{{ $order->phone }}</strong></div>
                 </div>
                 <div>
+                    <div class="info-line"><span>{{ __('admin.delivery_country') }}</span><strong>{{ $deliveryCountry }}</strong></div>
                     <div class="info-line"><span>{{ __('admin.city') }}</span><strong>{{ $order->city }}</strong></div>
                     <div class="info-line"><span>{{ __('admin.address') }}</span><strong>{{ $order->address }}</strong></div>
                     <div class="info-line"><span>{{ __('admin.articles') }}</span><strong>{{ $order->items->sum('quantity') }}</strong></div>
@@ -173,7 +177,7 @@
             </div>
             <div class="cod-box">
                 <span>COD</span>
-                <strong>{{ number_format((float) $order->total, 2) }} {{ $currency }}</strong>
+                <strong><bdi dir="ltr">{{ AdminOrderDisplay::amount($order->total, $currency) }} {{ $currency }}</bdi></strong>
             </div>
         </section>
     </main>

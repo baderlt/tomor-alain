@@ -38,12 +38,11 @@
         @media(max-width:560px){.storefront .container{width:min(100% - 22px,1240px)}.announcement-inner{font-size:.68rem}.premium-slider,.premium-slides,.premium-slide-content{min-height:520px}.premium-slide-content{padding-bottom:86px}.premium-slide-title{font-size:clamp(2.25rem,12vw,3.35rem)}.premium-slide-content p{font-size:.95rem}.slider-arrows{display:none}.hero-actions{gap:14px}.hero-secondary-link{font-size:.82rem}}
         @endif
         @if($showPicker)
-.market-menu-rail,.market-compact-code{display:none}.market-picker{position:relative}.market-picker:not([open])>.market-options{display:none}
-@media(max-width:820px){.market-menu-rail .market-name{display:none}.market-menu-rail .market-compact-code{display:inline}.market-menu-rail .market-current-currency{grid-column:1/-1;text-align:center;font-size:.62rem}.market-menu-rail .market-picker>summary{display:grid;grid-template-columns:auto auto;gap:0 2px;align-content:center;line-height:1}}
-
-@media(max-width:820px){.market-menu-rail{display:inline-flex;align-items:center;justify-self:start;gap:2px;min-width:0}.market-menu-rail .market-picker summary{display:flex;align-items:center;min-height:42px;cursor:pointer}.market-menu-rail .market-chevron{display:none}}
-@endif
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+        .market-picker{position:relative}.market-picker:not([open])>.market-options{display:none}
+        @media(min-width:821px){.header-main>.market-menu-rail{grid-column:3;grid-row:1}.header-main:has(.market-menu-rail){grid-template-columns:auto minmax(0,1fr) auto auto}}
+        @media(max-width:820px){.header-main>.market-menu-rail{display:flex;align-items:center;gap:2px}}
+        @endif
+        @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
     </style>
     @stack('preload')
     @if(request()->routeIs('home'))
@@ -65,7 +64,7 @@
 
     <div class="announcement-bar">
         <div class="container announcement-inner">
-            <p><x-store-icon name="truck" size="17"/> {{ ($cartMarket && $marketCode && $marketCode !== 'AE') ? __('store-cart-market.country_line', ['market' => __('admin.countries.'.$marketCode)]) : $announcementText }}</p>
+            <p><x-store-icon name="truck" size="17"/> {{ ($cartMarket && $marketCode && $marketCode !== 'AE') ? __('store.fast_delivery') : $announcementText }}</p>
             <div>
                 @if(! empty($storeSettings['phone']))<a class="store-phone-link" dir="ltr" href="tel:{{ $storeSettings['phone'] }}"><bdi dir="ltr">{{ $storeSettings['phone'] }}</bdi></a>@endif
                 <span aria-hidden="true">•</span>
@@ -131,7 +130,6 @@
 
         <nav class="desktop-navigation" aria-label="{{ __('store.main_navigation') }}">
             <div class="container">
-                @if($showPicker) @include('partials.market-picker') @endif
             <a class="{{ request()->routeIs('home') ? 'active' : '' }}" href="{{ \App\Support\MarketLinks::route('home') }}">{{ __('store.home') }}</a>
                 <a class="{{ request()->routeIs('products.*') ? 'active' : '' }}" href="{{ \App\Support\MarketLinks::route('products.index') }}">{{ __('store.products') }}</a>
                 @foreach($navCategories as $navCategory)
@@ -164,7 +162,7 @@
     @if(session('success'))<div class="store-toast success container" role="status"><x-store-icon name="check" size="18"/> {{ session('success') }}</div>@endif
     @if($errors->any())<div class="store-toast error container" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
-    @if($cartMarket && !empty($marketCartNotice))<p class="market-preview-notice" data-market-cart-notice role="status">{{ $marketCartNotice }}</p>@endif
+    @if($cartMarket && !($marketCheckoutPreview ?? false) && !empty($marketCartNotice))<p class="market-preview-notice" data-market-cart-notice role="status">{{ $marketCartNotice }}</p>@endif
     @if($cartMarket && !($marketCartCanEdit ?? false))
         <p class="market-preview-notice" role="note">{{ __('store-cart-market.choose_before_add') }}</p>
     @elseif(!$cartMarket && $preview && !$canBuy)
@@ -205,7 +203,7 @@
             <div><h2>{{ __('store.information') }}</h2><a href="{{ \App\Support\MarketLinks::route('pages.show', 'about') }}">{{ __('store.about') }}</a><a href="{{ \App\Support\MarketLinks::route('pages.show', 'privacy-policy') }}">{{ __('store.privacy') }}</a><a href="{{ \App\Support\MarketLinks::route('pages.show', 'terms') }}">{{ __('store.terms') }}</a><a href="{{ \App\Support\MarketLinks::route('contact.create') }}">{{ __('store.contact') }}</a><button class="footer-feedback-button" type="button" data-feedback-open><x-store-icon name="message" size="17"/> {{ __('store.complaints_suggestions') }}</button></div>
             <div><h2>{{ __('store.contact') }}</h2>@if(! empty($storeSettings['phone']))<a class="store-phone-link" dir="ltr" href="tel:{{ $storeSettings['phone'] }}"><bdi dir="ltr">{{ $storeSettings['phone'] }}</bdi></a>@endif @if(! empty($storeSettings['email']))<a href="mailto:{{ $storeSettings['email'] }}">{{ $storeSettings['email'] }}</a>@endif <p>{{ $storeSettings['address'] ?? '' }}</p></div>
         </div>
-        @if(!$preview && $storefrontPaymentMethods->isNotEmpty())<div class="container store-payment-footer-section">@include('partials.payment-methods-strip', ['methods' => $storefrontPaymentMethods, 'context' => 'footer'])</div>@endif
+        @if($storefrontPaymentMethods->isNotEmpty())<div class="container store-payment-footer-section">@include('partials.payment-methods-strip', ['methods' => $storefrontPaymentMethods, 'context' => 'footer'])</div>@endif
         <div class="container footer-bottom"><span>© {{ date('Y') }} {{ $siteName }}. {{ __('store.rights_reserved') }}</span><span><x-store-icon name="shield" size="16"/> {{ __('store.secure_order') }}</span></div>
     </footer>
 
@@ -242,7 +240,7 @@
         </section>
     </div>
 
-    @if(!$preview) @include('partials.payment-method-info-modal') @endif
+    @if(!$preview || $storefrontPaymentMethods->isNotEmpty()) @include('partials.payment-method-info-modal') @endif
 
     @if($showCart)
     @include('partials.cart-drawer')

@@ -15,7 +15,7 @@ The server prices the selected product or exact variant, compares it with the re
 
 Line snapshots record original IDs, SKU and pricing provenance. Locally priced and converted lines are distinguished; converted lines include the rate used. The order snapshot keeps confirmed delivery/contact and payment-policy facts but no gateway credentials. The private order snapshot is encrypted using the application's key; existing order columns still contain the legacy operational contact fields. Restrict database, backup, application-key and admin access accordingly. Configure staging logging/profiling to avoid request bodies and credentials. Do not share review forms or tokens. Public legacy order-success URLs are not receipts for these staged orders.
 
-A submitted key is bound to its session and approved review. A completed retry does not decrement inventory again or clear a newer cart. Dropping a staged order or cancelling COD is **not** an inventory-restoration operation. Existing unpaid failed Tabby release policy is unchanged; no general cancellation-restock policy has been introduced.
+A submitted key is bound to its session and approved review. A completed retry does not decrement inventory again or clear a newer cart. Dropping a staged order or changing a generic status is **not** an inventory-restoration operation. For definitive staging closure use the guarded [reservation close procedure](storefront-market-stock-closure.md). Existing unpaid failed Tabby release policy is unchanged; no general cancellation-restock policy has been introduced.
 
 ## Switch off and verify
 

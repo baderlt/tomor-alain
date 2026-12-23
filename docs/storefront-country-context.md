@@ -1,5 +1,7 @@
 # Storefront country context (Phase 4)
 
+For the current full checkout (including its saved manual cookie, URL behavior, Redis and GeoIP readiness) see [market runtime checks](storefront-market-preflight.md). The browsing-only rollout below describes Phase 4.
+
 This is a request-local market hint, not a customer's physical address, locale, or shipping destination. It does not select a price, change the cart, create an order or contact an external provider. The storefront design and the language switch are unchanged.
 
 - Keep `STORE_MULTI_COUNTRY=false` for the existing behavior. No resolver read or additional country query runs on browsing requests with the feature off. There is no new migration for Phase 4.

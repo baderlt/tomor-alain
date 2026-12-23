@@ -35,7 +35,7 @@ final class MarketPayments
 
     public function retry(MarketPaymentAttempt $previous): MarketPaymentAttempt
     {
-        $this->check(self::enabled());
+        $this->check(self::enabled() && $previous->mode==='test');
         return DB::transaction(function() use ($previous){
             $o=Order::whereKey($previous->order_id)->lockForUpdate()->firstOrFail();
             $a=MarketPaymentAttempt::whereKey($previous->getKey())->where('order_id',$o->id)->lockForUpdate()->firstOrFail();
@@ -55,8 +55,12 @@ final class MarketPayments
             && preg_match('/[1-9]/',(string)$o->total)===1);
         $a=MarketPaymentAttempt::create(['order_id'=>$o->id,'public_id'=>(string)Str::uuid(),'attempt_number'=>$sequence,
             'idempotency_key'=>(string)Str::uuid(),'country_code'=>$p['country'],'currency'=>$p['currency'],'amount'=>(string)$o->total,
-            'provider'=>'myfatoorah','mode'=>'test','region'=>$p['region'],'account_id'=>$p['account_fingerprint'],
+            'provider'=>'myfatoorah','mode'=>($p['transport']??null)==='hosted' ? \App\Services\Payments\HostedMarketGateway::MODE : 'test','region'=>$p['region'],'account_id'=>$p['account_fingerprint'],
             'status'=>'pending','simulated_state'=>'pending','active_slot'=>1]);
+        if ($a->mode===\App\Services\Payments\HostedMarketGateway::MODE) {
+            app(\App\Services\Payments\HostedMarketGateway::class)->enqueue($a);
+            return $a;
+        }
         $a->provider_reference='71'.$a->getKey();
         $a->provider_payment_id='82'.$a->getKey();
         $a->save();
@@ -67,7 +71,7 @@ final class MarketPayments
 
     public function simulate(MarketPaymentAttempt $attempt,string $outcome): void
     {
-        $this->check(self::enabled() && in_array($outcome,['paid','failed','cancelled'],true));
+        $this->check(self::enabled() && $attempt->mode==='test' && in_array($outcome,['paid','failed','cancelled'],true));
         // The simulated provider is separate from application reconciliation. Its paid observation cannot be downgraded.
         DB::transaction(function() use($attempt,$outcome){
             $o=Order::whereKey($attempt->order_id)->lockForUpdate()->firstOrFail();
@@ -85,6 +89,7 @@ final class MarketPayments
 
     public function present(MarketPaymentAttempt $a): array
     {
+        if ($a->mode===\App\Services\Payments\HostedMarketGateway::MODE) {return app(\App\Services\Payments\HostedMarketGateway::class)->present($a);}
         $o=$a->order()->firstOrFail();
         $needsReview=(bool)$a->reconciliation_required || MarketPaymentAttempt::where('order_id',$o->id)->where('reconciliation_required',true)->exists();
         $retry=!$needsReview && in_array($a->status,['failed','cancelled'],true) && $a->attempt_number<20 &&

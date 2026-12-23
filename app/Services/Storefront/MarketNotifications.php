@@ -45,10 +45,12 @@ final class MarketNotifications
             $number=$country && $country->currency===$o->currency ? MarketWhatsAppPayload::recipient($country) : null;
             $finger=$number===null ? null : MarketWhatsAppPayload::recipientFingerprint($code,$number);
             $reason=null;
+            $transport=\App\Services\Notifications\StagingTwilioTransport::selected() ? \App\Services\Notifications\StagingTwilioTransport::MODE : null;
             if ($event===$initial) {
                 if ($finger===null) {$reason='recipient_missing';}
             } else {
                 $base=(clone $records)->where('event_key',$initial)->lockForUpdate()->first();
+                $transport=$base?->transport; // Never promote an order that began as a simulation.
                 $current=$finger;
                 $finger=$base?->recipient_fingerprint;
                 if (!$base || !$finger || $current===null) {$reason='recipient_missing';}
@@ -56,7 +58,7 @@ final class MarketNotifications
             }
             $notice=MarketNotificationOutbox::create(['order_id'=>$o->id,'event_key'=>$event,'event_type'=>$event,'channel'=>self::CHANNEL,
                 'country_code'=>$code,'currency'=>$o->currency,'recipient_fingerprint'=>$finger,'status'=>$reason===null?'pending':'blocked',
-                'attempts'=>0,'available_at'=>$reason===null?now():null,'last_error_code'=>$reason]);
+                'transport'=>$transport,'attempts'=>0,'available_at'=>$reason===null?now():null,'last_error_code'=>$reason]);
             if ($reason===null) {
                 $id=(int)$notice->id;
                 // If the broker is down the committed intent is still picked up by the due-row sweep.
@@ -100,11 +102,11 @@ final class MarketNotifications
         if ($number && $anchor?->recipient_fingerprint && hash_equals($anchor->recipient_fingerprint,MarketWhatsAppPayload::recipientFingerprint($code,$number))) {
             $masked=substr($number,0,4).' •••• '.substr($number,-2);
         }
-        $status=['pending','processing','retryable','simulated','blocked','uncertain','suppressed'];
+        $status=['pending','processing','retryable','simulated','blocked','uncertain','suppressed','accepted','delivered','not_delivered'];
         // Never pass raw/unrecognized reason data through to admins, public responses, or translators.
         $safe=MarketNotificationOutbox::REASONS;
         return ['number'=>$o->number,'country'=>$code,'currency'=>$o->currency,'amount'=>(string)$o->total,
-            'recipient_masked'=>$masked,'simulation'=>true,'events'=>$rows->map(static fn($r)=>[
+            'recipient_masked'=>$masked,'simulation'=>!$rows->contains('transport', \App\Services\Notifications\StagingTwilioTransport::MODE),'events'=>$rows->map(static fn($r)=>[
                 'event'=>in_array($r->event_type,self::EVENTS,true)?$r->event_type:'unknown',
                 'status'=>in_array($r->status,$status,true)?$r->status:'blocked','attempts'=>(int)$r->attempts,
                 'reason'=>$r->last_error_code===null?null:(in_array($r->last_error_code,$safe,true)?$r->last_error_code:'unavailable')

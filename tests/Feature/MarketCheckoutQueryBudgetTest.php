@@ -133,6 +133,11 @@ class MarketCheckoutQueryBudgetTest extends TestCase
         $countryReads = 0;
         foreach ($queries as $sql) {
             $this->assertMatchesRegularExpression('/^\s*select\b/i', $sql, 'Delivery step must not write to SQL.');
+            // The AE legacy-only bridge may query the public activation bit for its one method,
+            // never the settings/keys or any other column. The rest of the budget stays strict.
+            if (preg_match('/^select ["\x60]?is_active["\x60]? from ["\x60]?payment_methods["\x60]? where ["\x60]?code["\x60]? = \? limit 1$/i', trim($sql))) {
+                continue;
+            }
             $this->assertDoesNotMatchRegularExpression('/\b(?:orders|order_items|payment_methods|customers)\b/i', $sql,
                 'No order history, customer records or payment credentials needed to collect delivery.');
             if (preg_match('/\bfrom\s+["\x60\[]?countries\b/i', $sql)) {

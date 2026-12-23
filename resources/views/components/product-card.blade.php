@@ -2,6 +2,7 @@
 @php
     $canBuy = !$marketPreview || (($marketCartPreview ? $marketCartCanEdit : $marketCanBuy) && ($offer['available'] ?? false));
     $currency = $marketPreview ? ($offer['currency'] ?? null) : \App\Models\Setting::valueOf('currency', 'MAD');
+    $marketSale = $marketPreview && ! $product->has_variants && ($offer['promo_price'] ?? null) !== null && ($offer['price'] ?? 0) > 0;
     $cartQuantity = (int) collect($cartItems)->sum(
         fn (array $item) => ($item['product'] ?? null)?->is($product) ? $item['quantity'] : 0
     );
@@ -14,7 +15,8 @@
         @else
             <span class="product-placeholder" aria-hidden="true">M</span>
         @endif
-        @if(!$marketPreview && $product->promo_price && $product->price > 0)<span class="product-sale-badge">-{{ round((1 - $product->promo_price / $product->price) * 100) }}%</span>@endif
+        @if($marketSale)<span class="product-sale-badge">-{{ round((1 - $offer['promo_price'] / $offer['price']) * 100) }}%</span>
+        @elseif(!$marketPreview && $product->promo_price && $product->price > 0)<span class="product-sale-badge">-{{ round((1 - $product->promo_price / $product->price) * 100) }}%</span>@endif
         @if($product->is_featured)<span class="product-featured-badge"><x-store-icon name="star" size="13"/> {{ __('store.featured_badge') }}</span>@endif
     </a>
     <div class="modern-product-body">

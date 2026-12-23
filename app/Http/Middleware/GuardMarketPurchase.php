@@ -78,7 +78,7 @@ final class GuardMarketPurchase
         $body = $request->isJson() ? $request->json()->all() : $request->request->all();
         $baseFields = ['_token', '_method', 'storefront_market', 'cart_revision'];
         $actionFields = match (true) {
-            $select => ['country'],
+            $select => \App\Services\Storefront\MarketCheckout::enabled() ? ['country', 'confirm_change'] : ['country'],
             $request->routeIs('cart.store') => ['variant_id', 'quantity', 'buy_now'],
             $request->routeIs('cart.update') => ['quantity'],
             $request->routeIs('cart.estimate') => ['city', 'city_country'],
@@ -99,8 +99,7 @@ final class GuardMarketPurchase
             }
         }
 
-        if (! $select && (! $valid || ($market['source'] ?? null) !== 'saved'
-            || $request->session()->get(StoreCountryContext::SESSION_KEY) !== $code)) {
+        if (! $select && (! $valid || ! MarketCart::canEdit($request, $market))) {
             return $this->conflict($request);
         }
         if ($request->routeIs('cart.estimate') && ($body['city_country'] ?? null) !== $code) {

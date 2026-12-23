@@ -92,13 +92,30 @@ marketPickers.forEach((picker) => {
         marketSaving = true;
         const data = new FormData(form);
         data.set('country', button.value);
+        const checkout = document.querySelector('[data-delivery-review-form]');
+        if (checkout && checkout.elements.delivery_country.value === button.value) {
+            picker.open = false;
+            marketSaving = false;
+            return;
+        }
+        if (checkout && checkout.elements.delivery_country.value !== button.value &&
+            (checkout.elements.address.value || checkout.elements.city.value || checkout.elements.note.value || checkout.elements.phone.value)) {
+            if (!window.confirm(form.dataset.confirm)) { marketSaving = false; return; }
+            data.set('confirm_change', '1');
+        }
         const error = form.querySelector('[data-market-error]');
         error.hidden = true;
         form.setAttribute('aria-busy', 'true');
         try {
-            const response = await fetch(form.action, {
+            const save = () => fetch(form.action, {
                 method: 'POST', headers: { Accept: 'application/json' }, credentials: 'same-origin', body: data,
             });
+            let response = await save();
+            if (response.status === 409 && (await response.clone().json().catch(() => ({}))).code === 'delivery_country_confirmation_required') {
+                if (!window.confirm(form.dataset.confirm)) return;
+                data.set('confirm_change', '1');
+                response = await save();
+            }
             if (response.status === 409) {
                 const retry = await response.json().catch(() => ({}));
                 if (retry.code === 'market_cart_changed' && showStaleCart()) return;
@@ -895,7 +912,7 @@ const submitCartForm = async (form, submitter, confirmAfter = false, checkoutUrl
 
 const checkoutForm = document.querySelector('#checkout-order-form');
 const checkoutPhone = checkoutForm?.querySelector('.checkout-phone-input');
-if (checkoutPhone) {
+if (checkoutPhone && !checkoutForm.hasAttribute('data-delivery-review-form')) {
     const normalizeCheckoutPhone = () => {
         const phone = checkoutPhone.value
             .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
@@ -1331,7 +1348,9 @@ if (shippingCalculator) {
     const standardFee = Number(shippingCalculator.dataset.shippingFee || 0);
     const threshold = Number(shippingCalculator.dataset.freeThreshold || 0);
     const currency = shippingCalculator.dataset.currency || 'MAD';
-    const normalizeCity = (value) => String(value || '')
+    const marketDelivery = shippingCalculator.hasAttribute('data-delivery-root');
+    const precision = marketDelivery && currency === 'OMR' ? 3 : 2;
+    const normalizeCity = (value) => marketDelivery ? String(value || '').trim().toLowerCase().replace(/\s+/g, ' ') : String(value || '')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
@@ -1339,7 +1358,7 @@ if (shippingCalculator) {
         .trim()
         .replace(/\s+/g, ' ');
     const freeCities = JSON.parse(shippingCalculator.dataset.freeCities || '[]').map(normalizeCity);
-    const money = (value) => `${Number(value).toFixed(2)} ${currency}`;
+    const money = (value) => Number(value).toFixed(precision) + ' ' + currency;
 
     const updateShipping = () => {
         const cityInput = cityInputs.find((input) => !input.disabled);
@@ -1349,8 +1368,8 @@ if (shippingCalculator) {
         const fee = isFree ? 0 : standardFee;
         const selectedMethod = checkoutForm?.querySelector('[name="payment_method"]:checked')?.value;
         const paymentFee = checkoutPaymentFee(selectedMethod);
-        shippingCalculator.dataset.baseTotal = (subtotal + fee).toFixed(2);
-        shippingCalculator.dataset.currentTotal = (subtotal + fee + paymentFee).toFixed(2);
+        shippingCalculator.dataset.baseTotal = (subtotal + fee).toFixed(precision);
+        shippingCalculator.dataset.currentTotal = (subtotal + fee + paymentFee).toFixed(precision);
         const tabbyDetails = shippingCalculator.querySelector('[data-tabby-checkout-details]');
         if (tabbyDetails) tabbyDetails.hidden = selectedMethod !== 'tabby';
         const tabbyCard = shippingCalculator.querySelector('[data-tabby-snippet="card"]');
@@ -1392,13 +1411,27 @@ if (locationPicker) {
     const mapCanvas = locationPicker.querySelector('[data-location-map-canvas]');
     const manualFields = document.querySelector('[data-manual-fields]');
     const manualInputs = [...(manualFields?.querySelectorAll('[data-manual-input]') || [])];
-    const cityInput = manualInputs.find((input) => input.matches('select'));
+    const cityInput = manualInputs.find((input) => input.name === 'city');
+    const marketMap = JSON.parse(locationPicker.dataset.mapConfig || 'null');
     const addressInput = manualInputs.find((input) => input.matches('textarea'));
     const currentLocationButton = locationPicker.querySelector('[data-use-current-location]');
     const manualModeButton = locationPicker.querySelector('[data-use-manual-address]');
     const mapModeButton = manualFields?.querySelector('[data-use-map-location]');
     const status = locationPicker.querySelector('[data-location-status]');
     const mapLink = locationPicker.querySelector('[data-location-map]');
+    const streetsButton = locationPicker.querySelector('[data-map-streets]');
+    const privateButton = locationPicker.querySelector('[data-map-private]');
+    const lookupButton = locationPicker.querySelector('[data-map-resolve]');
+    let streetTiles = null;
+    let localPlaces = null;
+    let currentPin = null;
+    let lastMapCity = '', lastMapAddress = '';
+    function removeStreetTiles() {
+        if (streetTiles) { streetTiles.off(); streetTiles.remove(); streetTiles = null; }
+        if (map && localPlaces && !map.hasLayer(localPlaces)) localPlaces.addTo(map);
+        if (streetsButton) streetsButton.hidden = false;
+        if (privateButton) privateButton.hidden = true;
+    }
     let map = null;
     let marker = null;
     let mapLibrary = null;
@@ -1418,12 +1451,16 @@ if (locationPicker) {
         { value: 'العين', latitude: 24.2075, longitude: 55.7447 },
     ];
 
-    const nearestEmirate = (latitude, longitude) => emirates.reduce((nearest, emirate) => {
+    const places = marketMap && marketMap.code !== 'AE'
+        ? Object.entries(marketMap.places).map(([value, [latitude, longitude]], i) => ({
+            value: cityInput.list?.options[i]?.value || value, latitude, longitude,
+        })) : emirates;
+    const nearestCity = (latitude, longitude) => places.reduce((nearest, emirate) => {
         const latitudeDistance = Number(latitude) - emirate.latitude;
         const longitudeDistance = (Number(longitude) - emirate.longitude) * Math.cos(Number(latitude) * Math.PI / 180);
         const distance = (latitudeDistance ** 2) + (longitudeDistance ** 2);
         return distance < nearest.distance ? { value: emirate.value, distance } : nearest;
-    }, { value: 'أبوظبي', distance: Number.POSITIVE_INFINITY }).value;
+    }, { value: '', distance: Number.POSITIVE_INFINITY }).value;
 
     const dispatchShippingChange = () => {
         cityInput?.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1431,6 +1468,22 @@ if (locationPicker) {
 
     const setMode = (mode) => {
         manualMode = mode === 'manual';
+        if (manualMode) {
+            currentPin = null;
+            if (lookupButton) lookupButton.hidden = true;
+            removeStreetTiles();
+        }
+        if (marketMap && manualMode) {
+            window.clearTimeout(reverseLookupTimer);
+            reverseLookupController?.abort();
+            form.elements.latitude.value = form.elements.longitude.value = '';
+            selectedOnMap = false;
+            if (marker) { marker.remove(); marker = null; }
+            if (mapLink) mapLink.hidden = true;
+            if (status) status.textContent = '';
+            if (addressInput.value === lastMapAddress && lastMapAddress.includes('https://www.google.com/maps?q=')) addressInput.value = '';
+            lastMapAddress = '';
+        }
         if (mapPanel) mapPanel.hidden = manualMode;
         const showAddressFields = manualMode || selectedOnMap;
         if (manualFields) manualFields.hidden = !showAddressFields;
@@ -1471,13 +1524,16 @@ if (locationPicker) {
                 const language = document.documentElement.lang || 'ar';
                 const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&layer=address&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}&accept-language=${encodeURIComponent(language)}`, {
                     signal: reverseLookupController.signal,
+                    credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
                     headers: { Accept: 'application/json' },
                 });
                 if (!response.ok) throw new Error('Unable to resolve address');
                 const result = await response.json();
                 const exactAddress = resolvedStreetAddress(result);
-                if (addressInput && exactAddress) {
+                if (addressInput && exactAddress && !manualMode && currentPin?.url === mapUrl &&
+                    (!addressInput.value.trim() || addressInput.value === lastMapAddress)) {
                     addressInput.value = `${exactAddress}\n${locationPicker.dataset.addressPrefix}: ${mapUrl}`;
+                    lastMapAddress = addressInput.value;
                     addressInput.dispatchEvent(new Event('input', { bubbles: true }));
                 }
             } catch (error) {
@@ -1492,12 +1548,18 @@ if (locationPicker) {
         const mapUrl = `https://www.google.com/maps?q=${lat},${lng}`;
 
         selectedOnMap = true;
-        if (cityInput) {
-            cityInput.value = nearestEmirate(lat, lng);
+        if (marketMap) {
+            form.elements.latitude.value = lat;
+            form.elements.longitude.value = lng;
+        }
+        if (cityInput && (!cityInput.value || cityInput.value === lastMapCity)) {
+            cityInput.value = nearestCity(lat, lng);
+            lastMapCity = cityInput.value;
             cityInput.dispatchEvent(new Event('change', { bubbles: true }));
         }
-        if (addressInput) {
+        if (addressInput && (!addressInput.value.trim() || addressInput.value === lastMapAddress)) {
             addressInput.value = `${locationPicker.dataset.addressPrefix}: ${mapUrl}`;
+            lastMapAddress = addressInput.value;
             addressInput.dispatchEvent(new Event('input', { bubbles: true }));
         }
         setMode('map');
@@ -1524,8 +1586,17 @@ if (locationPicker) {
             }
             if (zoom || map.getZoom() < 14) map.setView([lat, lng], 16);
         }
-        lookupAddress(lat, lng, mapUrl);
+        clearTimeout(reverseLookupTimer);
+        reverseLookupController?.abort();
+        currentPin = { lat, lng, url: mapUrl };
+        if (lookupButton) lookupButton.hidden = false;
     };
+    // A pin, GPS grant or restored address is never permission to send exact coordinates to a geocoder.
+    lookupButton?.addEventListener('click', () => {
+        if (!manualMode && currentPin && window.confirm(lookupButton.dataset.privacy)) {
+            lookupAddress(currentPin.lat, currentPin.lng, currentPin.url);
+        }
+    });
 
     const initializeMap = async () => {
         if (!mapCanvas) return;
@@ -1536,30 +1607,38 @@ if (locationPicker) {
             ]);
             mapLibrary = L;
             map = L.map(mapCanvas, {
-                center: [24.2, 54.5],
-                zoom: 7,
+                center: marketMap?.center || [24.2, 54.5],
+                zoom: marketMap?.zoom || 7,
                 minZoom: 6,
-                maxBounds: [[21.5, 50.5], [27.5, 57.5]],
+                maxBounds: marketMap ? L.latLngBounds(marketMap.bounds).pad(0.3) : [[21.5, 50.5], [27.5, 57.5]],
             });
-            const tileOptions = {
-                maxZoom: 19,
-                crossOrigin: true,
-                attribution: '&copy; OpenStreetMap contributors',
-            };
-            const primaryTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', tileOptions);
-            let fallbackTilesLoaded = false;
-
-            primaryTiles.on('tileerror', () => {
-                if (fallbackTilesLoaded || !map.hasLayer(primaryTiles)) return;
-
-                fallbackTilesLoaded = true;
-                map.removeLayer(primaryTiles);
-                L.tileLayer('https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-                    ...tileOptions,
-                    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-                }).addTo(map);
+            // The first view is local: the country, city dots and their labels came from this page.
+            localPlaces = L.layerGroup().addTo(map);
+            for (const place of places) {
+                const text = document.createElement('span');
+                text.textContent = place.value;
+                L.circleMarker([place.latitude, place.longitude], { radius: 4, color: '#795b24', weight: 1, fillOpacity: .9 })
+                    .bindTooltip(text, { direction: 'top', permanent: false }).addTo(localPlaces);
+            }
+            streetsButton?.addEventListener('click', () => {
+                if (manualMode || streetTiles || !window.confirm(streetsButton.dataset.privacy)) return;
+                if (localPlaces) localPlaces.remove();
+                streetTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19, crossOrigin: 'anonymous', referrerPolicy: 'origin', updateWhenIdle: true, keepBuffer: 1,
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
+                });
+                streetTiles.once('tileerror', () => {
+                    removeStreetTiles();
+                    if (status) status.textContent = streetsButton.dataset.failure;
+                });
+                streetsButton.hidden = true;
+                privateButton.hidden = false;
+                streetTiles.addTo(map);
             });
-            primaryTiles.addTo(map);
+            privateButton?.addEventListener('click', () => {
+                removeStreetTiles();
+                if (status) status.textContent = '';
+            });
             map.on('click', ({ latlng }) => saveMapLocation(latlng.lat, latlng.lng, true));
 
             const previousLocation = addressInput?.value.match(/[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
@@ -1581,7 +1660,7 @@ if (locationPicker) {
         if (status) status.textContent = locationPicker.dataset.locatingText;
 
         navigator.geolocation.getCurrentPosition(({ coords }) => {
-            saveMapLocation(coords.latitude, coords.longitude, true);
+            if (!marketMap || !manualMode) saveMapLocation(coords.latitude, coords.longitude, true);
             finishLocationRequest();
         }, () => {
             if (status) status.textContent = locationPicker.dataset.errorText;

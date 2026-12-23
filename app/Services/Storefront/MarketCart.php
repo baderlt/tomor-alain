@@ -126,6 +126,17 @@ final class MarketCart
         return $candidate;
     }
 
+    public static function canEdit(Request $request, array $market): bool
+    {
+        if (! $market['base_aed'] || $market['code'] === null) {
+            return false;
+        }
+
+        // Detected markets can edit a revision-bound cart, never authorize an order.
+        return ($market['source'] === 'saved' && $market['code'] === $request->session()->get(StoreCountryContext::SESSION_KEY))
+            || (MarketCheckout::enabled() && in_array($market['source'], ['default', 'ip', 'geoip', 'cookie'], true));
+    }
+
     public function viewData(Request $r, bool $ack = false): array
     {
         if (! self::enabled() || ! $r->attributes->has('market_preview_context')) {
@@ -133,15 +144,14 @@ final class MarketCart
         }
         $m = MarketPreview::current($r);
         $q = $this->state($r, $ack);
-        return ['marketCartPreview' => true, 'marketCartCanEdit' => $m['source'] === 'saved'
-                && $m['base_aed'] && $m['code'] !== null && $m['code'] === $r->session()->get(StoreCountryContext::SESSION_KEY),
+        return ['marketCartPreview' => true, 'marketCartCanEdit' => self::canEdit($r, $m),
             'marketCartQuote' => $q, 'marketCartRevision' => $r->attributes->get('market_cart_base_revision', $q['revision']), 'marketCartNotice' => $q['notice']];
     }
 
     public function switchMarket(Request $r): void
     {
         $r->session()->increment('storefront.cart_version');
-        $r->session()->forget(['storefront.cart_city','storefront.delivery_confirmed','storefront.delivery_has_draft','storefront.delivery_review']);
+        $r->session()->forget(['storefront.cart_city','storefront.delivery_confirmed','storefront.delivery_has_draft','storefront.delivery_review','storefront.stage_order_pending']);
         $r->attributes->remove('market_preview_context');
         $r->attributes->remove('market_cart_quote');
     }

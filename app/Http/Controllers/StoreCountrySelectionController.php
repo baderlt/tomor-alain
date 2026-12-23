@@ -23,9 +23,10 @@ final class StoreCountrySelectionController
         } else {
             // Do not store source IP, inferred country, request headers, or precise location.
             if (\App\Services\Storefront\MarketCheckout::enabled() && $request->session()->get(StoreCountryContext::SESSION_KEY) !== $code
+                && ($body['confirm_change'] ?? null) !== '1'
                 && $request->session()->has('storefront.delivery_confirmed')
                 && ($request->session()->get('storefront.delivery_has_draft') || $request->session()->has('storefront.cart_city'))) {
-                return response()->json(['code'=>'delivery_country_confirmation_required','message'=>__('store-market.cart_changed')],409,
+                return response()->json(['code'=>'delivery_country_confirmation_required','message'=>__('store-delivery.confirm_edited')],409,
                     ['Cache-Control'=>'private, no-store']);
             }
             if (MarketCart::enabled() && $request->session()->get(StoreCountryContext::SESSION_KEY) !== $code) {
@@ -39,6 +40,9 @@ final class StoreCountrySelectionController
             $response = $request->expectsJson() ? response()->noContent() : redirect()->route($to);
         }
 
+        if ($code !== null && \App\Services\Storefront\MarketCheckout::enabled()) {
+            $response->headers->setCookie(cookie('store_market', $code, 60 * 24 * 365, '/', null, $request->isSecure(), true, false, 'lax'));
+        }
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;

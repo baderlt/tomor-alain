@@ -230,15 +230,21 @@ class MyFatoorahPaymentTest extends TestCase
 
         $response = $this->get(route('checkout.create'));
 
-        $response->assertOk()
-            ->assertSee('payment-choice-myfatoorah', false)
-            ->assertSee(__('store.payment_methods.myfatoorah.name'))
-            ->assertSee(__('store.payment_methods.cod.name'))
-            ->assertSee('payment-choice-icon', false)
-            ->assertDontSee(__('store.payment_methods.myfatoorah.description'))
-            ->assertDontSee(__('store.payment_methods.cod.description'))
-            ->assertDontSee(asset('images/payments/myfatoorah-logo-white.png'), false);
-        $content = $response->getContent();
+        $response->assertOk();
+        $document = new \DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $choices = (new \DOMXPath($document))
+            ->query('//*[@id="checkout-order-form"]//*[contains(concat(" ", normalize-space(@class), " "), " payment-methods-grid ")]')
+            ->item(0);
+        $this->assertNotNull($choices);
+        $content = $document->saveHTML($choices);
+        $this->assertStringContainsString('payment-choice-myfatoorah', $content);
+        $this->assertStringContainsString(__('store.payment_methods.myfatoorah.name'), $content);
+        $this->assertStringContainsString(__('store.payment_methods.cod.name'), $content);
+        $this->assertStringContainsString('payment-choice-icon', $content);
+        $this->assertStringNotContainsString(e(__('store.payment_methods.myfatoorah.description')), $content);
+        $this->assertStringNotContainsString(e(__('store.payment_methods.cod.description')), $content);
+        $this->assertStringNotContainsString('myfatoorah-logo-white.png', $content);
         $this->assertLessThan(
             strpos($content, '<label class="payment-choice payment-choice-myfatoorah'),
             strpos($content, '<label class="payment-choice payment-choice-cod'),

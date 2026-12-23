@@ -62,7 +62,7 @@ class CountrySettingsController extends Controller
             foreach (['cod', 'myfatoorah', 'tabby', 'tamara'] as $provider) {
                 $settings[$provider.'_enabled'] = $request->boolean($provider.'_enabled');
             }
-            $settings['myfatoorah_environment'] = $data['myfatoorah_environment'];
+            $settings['myfatoorah_environment'] = $data['myfatoorah_environment'] ?? $settings['myfatoorah_environment'] ?? 'test';
             $settings['twilio_to'] = $data['twilio_to'] ?? null;
             $active = $request->boolean('is_active');
             if ($active) {
@@ -112,13 +112,12 @@ class CountrySettingsController extends Controller
     private function validateActivation(Country $country, array $settings): void
     {
         $errors = [];
-        if (! $settings['myfatoorah_enabled']) {
-            if ($country->code !== Country::DEFAULT_CODE) {
-                $errors['myfatoorah_enabled'] = __('admin.country_online_required');
-            } elseif (! $settings['cod_enabled'] && ! $settings['tabby_enabled'] && ! $settings['tamara_enabled']) {
-                $errors['cod_enabled'] = __('admin.payment_method_required');
-            }
-        } else {
+        // A configured payment method is required, not a particular gateway.
+        // BNPL is still UAE-only; each enabled provider must independently be valid.
+        if (! $settings['cod_enabled'] && ! $settings['myfatoorah_enabled'] && ! $settings['tabby_enabled'] && ! $settings['tamara_enabled']) {
+            $errors['cod_enabled'] = __('admin.payment_method_required');
+        }
+        if ($settings['myfatoorah_enabled']) {
             $environment = $settings['myfatoorah_environment'];
             $key = $environment.'_api_key';
             if (blank($settings['credentials'][$key] ?? null)) {
