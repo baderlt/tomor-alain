@@ -1424,6 +1424,7 @@ if (locationPicker) {
     const lookupButton = locationPicker.querySelector('[data-map-resolve]');
     const countryDialog = locationPicker.querySelector('[data-map-country-dialog]');
     const deliveryCountries = JSON.parse(countryDialog?.dataset.countries || '{}');
+    const boundaries = JSON.parse(locationPicker.querySelector('[data-delivery-boundaries]')?.textContent || '{}');
     let streetTiles = null;
     let localPlaces = null;
     let currentPin = null;
@@ -1439,7 +1440,9 @@ if (locationPicker) {
     let marker = null;
     let mapLibrary = null;
     let manualMode = locationPicker.dataset.initialMode === 'manual';
-    let selectedOnMap = !manualMode && /[?&]q=-?\d/.test(addressInput?.value || '');
+    let selectedOnMap = !manualMode && (marketMap
+        ? Boolean(form.elements.latitude.value && form.elements.longitude.value)
+        : /[?&]q=-?\d/.test(addressInput?.value || ''));
     let reverseLookupTimer = null;
     let reverseLookupController = null;
 
@@ -1458,24 +1461,30 @@ if (locationPicker) {
         ? Object.entries(marketMap.places).map(([value, [latitude, longitude]], i) => ({
             value: cityInput.list?.options[i]?.value || value, latitude, longitude,
         })) : emirates;
-    const nearestCity = (latitude, longitude) => places.reduce((nearest, emirate) => {
-        const latitudeDistance = Number(latitude) - emirate.latitude;
-        const longitudeDistance = (Number(longitude) - emirate.longitude) * Math.cos(Number(latitude) * Math.PI / 180);
-        const distance = (latitudeDistance ** 2) + (longitudeDistance ** 2);
-        return distance < nearest.distance ? { value: emirate.value, distance } : nearest;
-    }, { value: '', distance: Number.POSITIVE_INFINITY }).value;
-
-    const nearbyCountry = (lat, lng) => {
-        const candidates = Object.entries(deliveryCountries).flatMap(([code, country]) =>
-            Object.values(country.places).map(([y, x]) => ({
-                code, distance: 111.2 * Math.hypot(y - lat, (x - lng) * Math.cos(y * Math.PI / 180)),
-            })).filter((place) => place.distance <= 15));
-        candidates.sort((a, b) => a.distance - b.distance);
+    const nearestCity = (lat, lng) => {
+        const candidates = places.map(({ value, latitude, longitude }) => ({
+            value,
+            distance: 111.2 * Math.hypot(lat - latitude, (lng - longitude) * Math.cos((lat + latitude) * Math.PI / 360)),
+        })).sort((a, b) => a.distance - b.distance);
         const [closest, next] = candidates;
-        if (!closest || closest.distance > 12 || candidates.some((place) => place.code !== closest.code)
-            || (next && next.distance - closest.distance < 1)) return null;
-        const [[south, west], [north, east]] = deliveryCountries[closest.code].bounds;
-        return lat >= south && lat <= north && lng >= west && lng <= east ? closest.code : null;
+        if (marketMap && (closest.distance > 12 || (next && next.distance - closest.distance < 1))) return '';
+        return closest.value;
+    };
+
+    // Natural Earth uses [longitude, latitude]; a point inside a hole is outside the polygon.
+    const insideRing = (ring, lat, lng) => {
+        let inside = false;
+        let [previousLng, previousLat] = ring[ring.length - 1];
+        for (const [x, y] of ring) {
+            if ((y > lat) !== (previousLat > lat) && lng < (previousLng - x) * (lat - y) / (previousLat - y) + x) inside = !inside;
+            [previousLng, previousLat] = [x, y];
+        }
+        return inside;
+    };
+    const countryAt = (lat, lng) => {
+        const matches = Object.entries(boundaries).filter(([, polygons]) => polygons.some(([outer, ...holes]) =>
+            insideRing(outer, lat, lng) && !holes.some((hole) => insideRing(hole, lat, lng))));
+        return matches.length === 1 ? matches[0][0] : null;
     };
 
     countryDialog?.querySelector('[data-map-country-cancel]').addEventListener('click', () => countryDialog.close());
@@ -1523,6 +1532,8 @@ if (locationPicker) {
             if (mapLink) mapLink.hidden = true;
             if (status) status.textContent = '';
             if (addressInput.value === lastMapAddress && lastMapAddress.includes('https://www.google.com/maps?q=')) addressInput.value = '';
+            if (cityInput && cityInput.value === lastMapCity) cityInput.value = '';
+            lastMapCity = '';
             lastMapAddress = '';
         }
         if (mapPanel) mapPanel.hidden = manualMode;
@@ -1586,17 +1597,22 @@ if (locationPicker) {
         }, 450);
     };
 
-    const saveMapLocation = (latitude, longitude, zoom = false) => {
+    const saveMapLocation = (latitude, longitude, zoom = false, restoring = false) => {
         const lat = Number(latitude).toFixed(6);
         const lng = Number(longitude).toFixed(6);
         const mapUrl = `https://www.google.com/maps?q=${lat},${lng}`;
-        const detected = nearbyCountry(Number(lat), Number(lng));
-        if (detected && detected !== marketMap.code) {
+        const detected = marketMap && countryAt(Number(lat), Number(lng));
+        if (!restoring && detected && detected !== marketMap.code) {
             if (marker && currentPin) marker.setLatLng([currentPin.lat, currentPin.lng]);
+            if (!deliveryCountries[detected]) {
+                if (status) status.textContent = countryDialog.dataset.unavailable;
+                return;
+            }
             pendingCountry = { code: detected, lat, lng };
             countryDialog.querySelector('[data-map-country-message]').textContent =
                 countryDialog.dataset.message.replace(':country', deliveryCountries[detected].name);
             if (!countryDialog.open) countryDialog.showModal();
+            if (status) status.textContent = currentPin ? locationPicker.dataset.successText : '';
             return;
         }
 
@@ -1605,14 +1621,20 @@ if (locationPicker) {
             form.elements.latitude.value = lat;
             form.elements.longitude.value = lng;
         }
+        const suggestedCity = !marketMap || detected === marketMap.code ? nearestCity(Number(lat), Number(lng)) : '';
         if (cityInput && (!cityInput.value || cityInput.value === lastMapCity)) {
-            cityInput.value = nearestCity(lat, lng);
+            cityInput.value = suggestedCity;
             lastMapCity = cityInput.value;
             cityInput.dispatchEvent(new Event('change', { bubbles: true }));
         }
         if (addressInput && (!addressInput.value.trim() || addressInput.value === lastMapAddress)) {
-            addressInput.value = `${locationPicker.dataset.addressPrefix}: ${mapUrl}`;
+            const cityLabel = cityInput?.selectedOptions?.[0]?.textContent || cityInput?.value;
+            const locality = marketMap && suggestedCity && cityInput?.value === suggestedCity ? `${cityLabel}\n` : '';
+            addressInput.value = `${locality}${locationPicker.dataset.addressPrefix}: ${mapUrl}`;
             lastMapAddress = addressInput.value;
+            addressInput.dispatchEvent(new Event('input', { bubbles: true }));
+        } else if (marketMap && currentPin && addressInput?.value.includes(currentPin.url)) {
+            addressInput.value = addressInput.value.replace(currentPin.url, mapUrl);
             addressInput.dispatchEvent(new Event('input', { bubbles: true }));
         }
         setMode('map');
@@ -1637,7 +1659,7 @@ if (locationPicker) {
             } else {
                 marker.setLatLng([lat, lng]);
             }
-            if (zoom || map.getZoom() < 14) map.setView([lat, lng], 16);
+            if (zoom || (!marketMap && map.getZoom() < 14)) map.setView([lat, lng], marketMap ? 13 : 16);
         }
         clearTimeout(reverseLookupTimer);
         reverseLookupController?.abort();
@@ -1664,10 +1686,10 @@ if (locationPicker) {
         streetTiles.once('tileerror', () => {
             tilesFailed = true;
             removeStreetTiles();
-            if (status) status.textContent = streetsButton.dataset.failure;
+            if (status && !marketMap) status.textContent = mapPanel.dataset.tilesFailure;
         });
-        streetsButton.hidden = detailed;
-        privateButton.hidden = !detailed;
+        if (streetsButton) streetsButton.hidden = detailed;
+        if (privateButton) privateButton.hidden = !detailed;
         streetTiles.addTo(map);
     }
 
@@ -1689,6 +1711,11 @@ if (locationPicker) {
             });
             // The first view is local: the country, city dots and their labels came from this page.
             localPlaces = L.layerGroup().addTo(map);
+            for (const coordinates of Object.values(boundaries)) {
+                L.geoJSON({ type: 'MultiPolygon', coordinates }, {
+                    interactive: false, color: '#9a835b', weight: 1, fillColor: '#f2e6cc', fillOpacity: .8,
+                }).addTo(localPlaces);
+            }
             for (const place of places) {
                 const text = document.createElement('span');
                 text.textContent = place.value;
@@ -1703,15 +1730,14 @@ if (locationPicker) {
                 else removeStreetTiles();
                 if (status) status.textContent = '';
             });
-            map.on('click', ({ latlng }) => saveMapLocation(latlng.lat, latlng.lng, true));
+            map.on('click', ({ latlng }) => saveMapLocation(latlng.lat, latlng.lng, !marketMap));
 
             if (marketMap && !manualMode) showStreetTiles(false);
             const previousLocation = addressInput?.value.match(/[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
             if (marketMap && form.elements.latitude.value && form.elements.longitude.value) {
-                saveMapLocation(form.elements.latitude.value, form.elements.longitude.value, true);
-            } else if (previousLocation) saveMapLocation(previousLocation[1], previousLocation[2], true);
+                saveMapLocation(form.elements.latitude.value, form.elements.longitude.value, true, true);
+            } else if (!marketMap && previousLocation) saveMapLocation(previousLocation[1], previousLocation[2], true);
         } catch {
-            if (status) status.textContent = locationPicker.dataset.errorText;
             setMode('manual');
         }
     };

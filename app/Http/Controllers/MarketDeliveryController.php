@@ -35,7 +35,9 @@ final class MarketDeliveryController
             unset($draft['address'], $draft['area'], $draft['postal_code']);
             $draft['latitude'] = (string) $body['latitude'];
             $draft['longitude'] = (string) $body['longitude'];
-            $draft['city'] = __('store-delivery.cities.'.$pin['city']);
+            if ($pin['city'] !== null) {
+                $draft['city'] = __('store-delivery.cities.'.$pin['city']);
+            }
         }
         $checkout->select($r,$target);
         return $this->respond($r,$checkout->data($r,$draft));

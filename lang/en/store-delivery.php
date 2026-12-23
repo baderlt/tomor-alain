@@ -72,6 +72,7 @@ return [
     'map_country_title' => 'Change delivery country',
     'map_country_message' => 'The selected point appears to be in :country. Changing the delivery country recalculates product prices and delivery fees in its currency.',
     'map_country_apply' => 'Change country and review total',
+    'map_country_unavailable' => 'Delivery to this location is currently unavailable. Choose another location.',
     'map_overview' => 'Return to map overview',
     'private_map' => 'Return to private map',
     'tiles_notice' => 'Optional: opening the street map sends your IP address, this site’s origin and the map areas you view to OpenStreetMap. Zooming can reveal the approximate address. Your phone number and written address are not sent.',

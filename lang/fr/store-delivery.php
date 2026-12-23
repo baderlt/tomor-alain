@@ -72,6 +72,7 @@ return [
     'map_country_title' => 'Changer le pays de livraison',
     'map_country_message' => 'Le point sélectionné semble se trouver en :country. Si vous changez le pays de livraison, les prix et les frais de livraison seront recalculés dans sa devise.',
     'map_country_apply' => 'Changer de pays et vérifier le total',
+    'map_country_unavailable' => 'La livraison à cet endroit est indisponible pour le moment. Choisissez un autre lieu.',
     'map_overview' => 'Revenir à la vue générale',
     'private_map' => 'Revenir à la carte privée',
     'tiles_notice' => 'Facultatif : la carte des rues transmet à OpenStreetMap votre adresse IP, l’origine de ce site et les zones affichées. Le zoom peut révéler l’adresse approximative. Votre numéro de téléphone et votre adresse écrite ne sont pas envoyés.',

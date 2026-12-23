@@ -93,29 +93,36 @@
         @endif
         <div class="form-grid">
             <div class="checkout-location-picker full" data-location-picker @if($deliveryCheckout) data-map-config="{{ json_encode($country) }}" @endif data-initial-mode="{{ $manualAddressMode ? 'manual' : 'map' }}" data-locating-text="{{ __('store.location_loading') }}" data-success-text="{{ __('store.location_selected') }}" data-error-text="{{ __('store.location_error') }}" data-select-text="{{ __('store.select_map_location') }}" data-address-prefix="{{ __('store.map_location') }}">
-                <div class="checkout-location-heading"><strong>{{ __('store.delivery_location') }}</strong><small>{{ __('store.delivery_location_hint') }}</small></div>
-                <div class="checkout-map-panel" data-map-panel @if($manualAddressMode) hidden @endif>
+                <div class="checkout-location-heading"><strong>{{ __('store.delivery_location') }}</strong>@unless($deliveryCheckout)<small>{{ __('store.delivery_location_hint') }}</small>@endunless</div>
+                <div class="checkout-map-panel" data-map-panel data-tiles-failure="{{ __('store-delivery.tiles_fail') }}" @if($manualAddressMode) hidden @endif>
                     @if($deliveryCheckout)
                         <dialog class="checkout-details-dialog delivery-country-dialog" data-map-country-dialog
-                            aria-labelledby="delivery-country-dialog-title"
+                            aria-labelledby="delivery-country-dialog-title" aria-describedby="delivery-country-dialog-message"
                             data-message="{{ __('store-delivery.map_country_message', ['country' => ':country']) }}"
-                            data-countries="{{ json_encode(collect($deliveryMarkets)->map(fn ($market) => ['name' => __('admin.countries.'.$market['code']), 'places' => $market['places'], 'bounds' => $market['bounds']])) }}">
+                            data-unavailable="{{ __('store-delivery.map_country_unavailable') }}"
+                            data-countries="{{ json_encode(collect($deliveryMarkets)->map(fn ($market) => ['name' => __('admin.countries.'.$market['code']), 'bounds' => $market['bounds']])) }}">
                             <h2 id="delivery-country-dialog-title">{{ __('store-delivery.map_country_title') }}</h2>
-                            <p data-map-country-message></p>
+                            <p id="delivery-country-dialog-message" data-map-country-message></p>
                             <div class="delivery-country-actions">
                                 <button type="button" class="location-mode-button" data-map-country-cancel autofocus>{{ __('store-delivery.cancel') }}</button>
                                 <button type="button" class="btn" data-map-country-apply>{{ __('store-delivery.map_country_apply') }}</button>
                             </div>
                         </dialog>
+                        <script type="application/json" data-delivery-boundaries>{!! json_encode(\App\Services\Storefront\DeliveryDetails::boundaries(), JSON_HEX_TAG) !!}</script>
+                        <button class="location-picker-button location-picker-primary" type="button" data-use-current-location><x-store-icon name="map-pin" size="19"/> {{ __('store.use_current_location') }}</button>
                     @endif
                     <div class="checkout-location-map" data-location-map-canvas aria-label="{{ __('store.delivery_location') }}"></div>
                     <small class="map-selection-hint">{{ __('store.map_selection_hint') }}</small>
-                    <button class="location-mode-button" type="button" data-map-streets data-privacy="{{ __('store-delivery.tiles_notice') }}" data-failure="{{ __('store-delivery.tiles_fail') }}">{{ __($deliveryCheckout ? 'store-delivery.detailed_map' : 'store-delivery.street') }}</button>
-                    <button class="location-mode-button" type="button" data-map-private hidden>{{ __($deliveryCheckout ? 'store-delivery.map_overview' : 'store-delivery.private_map') }}</button>
+                    @unless($deliveryCheckout)
+                    <button class="location-mode-button" type="button" data-map-streets data-privacy="{{ __('store-delivery.tiles_notice') }}">{{ __('store-delivery.street') }}</button>
+                    <button class="location-mode-button" type="button" data-map-private hidden>{{ __('store-delivery.private_map') }}</button>
                     <button class="location-mode-button" type="button" data-map-resolve data-privacy="{{ __('store-delivery.geocode_notice') }}" hidden>{{ __('store-delivery.geocode_action') }}</button>
                     <button class="location-picker-button" type="button" data-use-current-location><x-store-icon name="map-pin" size="19"/> {{ __('store.use_current_location') }}</button>
+                    @endunless
                     <p class="location-picker-status" data-location-status role="status"></p>
+                    @unless($deliveryCheckout)
                     <a class="location-map-link" data-location-map target="_blank" rel="noopener" hidden>{{ __('store.open_location_map') }}</a>
+                    @endunless
                     <button class="location-mode-button" type="button" data-use-manual-address>{{ __('store.or_manual_address') }}</button>
                 </div>
             </div>

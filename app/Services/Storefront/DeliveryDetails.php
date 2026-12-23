@@ -47,6 +47,13 @@ final class DeliveryDetails
         return $data;
     }
 
+    public static function boundaries(): array
+    {
+        // Made with Natural Earth, public-domain 1:10m Admin 0 Countries v5.1.2.
+        // Generalized longitude/latitude outlines for country suggestions, not delivery zones.
+        return json_decode(file_get_contents(resource_path('data/delivery-boundaries.json')), true, flags: JSON_THROW_ON_ERROR);
+    }
+
     public function normalize(array $body, string $deliveryCountry): array
     {
         $countries = self::countries();
@@ -104,11 +111,11 @@ final class DeliveryDetails
 
         $suggested = null;
         if ($lat !== null && $lon !== null && isset($countries[$deliveryCountry])) {
-            $suggested = $this->locality($countries, (float) $lat, (float) $lon);
+            $suggested = $this->pinLocation($countries, (float) $lat, (float) $lon);
             $hintMismatch = ! $this->absent($hint) && $hint !== $deliveryCountry;
             // A recognizable foreign pin is a warning, not a command to change destination or city.
-            $uncertainMarket = $suggested === null || $suggested['country'] !== $deliveryCountry;
-            $knownMismatch = $city !== null && $suggested !== null
+            $uncertainMarket = ($suggested['country'] ?? null) !== $deliveryCountry;
+            $knownMismatch = $city !== null && isset($suggested['city'])
                 && in_array(Str::lower($city), array_map(Str::lower(...), $countries[$deliveryCountry]['regions']), true)
                 && Str::lower($city) !== Str::lower($suggested['city']);
             if (($uncertainMarket || $hintMismatch || $knownMismatch) && ! $confirmed) {
@@ -130,7 +137,57 @@ final class DeliveryDetails
         $lat = $this->coordinate($latitude, 90);
         $lng = $this->coordinate($longitude, 180);
 
-        return $lat === null || $lng === null ? null : $this->locality(self::countries(), (float) $lat, (float) $lng);
+        return $lat === null || $lng === null ? null : $this->pinLocation(self::countries(), (float) $lat, (float) $lng);
+    }
+
+    private function pinLocation(array $countries, float $lat, float $lng): ?array
+    {
+        $country = $this->countryAt($lat, $lng);
+        if ($country === null) {
+            return null;
+        }
+
+        $near = $this->locality($countries, $lat, $lng);
+
+        return ['country' => $country, 'city' => ($near['country'] ?? null) === $country ? $near['city'] : null];
+    }
+
+    private function countryAt(float $lat, float $lon): ?string
+    {
+        $match = null;
+        foreach (self::boundaries() as $code => $polygons) {
+            foreach ($polygons as $polygon) {
+                if (! $this->insideRing($polygon[0], $lat, $lon)) {
+                    continue;
+                }
+                foreach (array_slice($polygon, 1) as $hole) {
+                    if ($this->insideRing($hole, $lat, $lon)) {
+                        continue 2;
+                    }
+                }
+                if ($match !== null) {
+                    return null; // Leave overlapping outlines unclassified.
+                }
+                $match = $code;
+                break;
+            }
+        }
+
+        return $match;
+    }
+
+    private function insideRing(array $ring, float $lat, float $lon): bool
+    {
+        $inside = false;
+        [$previousLon, $previousLat] = end($ring);
+        foreach ($ring as [$x, $y]) {
+            if (($y > $lat) !== ($previousLat > $lat) && $lon < ($previousLon - $x) * ($lat - $y) / ($previousLat - $y) + $x) {
+                $inside = ! $inside;
+            }
+            [$previousLon, $previousLat] = [$x, $y];
+        }
+
+        return $inside;
     }
 
     private function phone(mixed $input, string $contact, string $prefix): ?string

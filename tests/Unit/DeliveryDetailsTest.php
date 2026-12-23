@@ -101,7 +101,7 @@ final class DeliveryDetailsTest extends TestCase
     {
         foreach ([
             ['QA', '23.59', '58.41', null], // Muscat reference, outside Qatar.
-            ['AE', '24.23', '55.76', null], // Al Ain / Al Buraimi border; rectangles cannot establish country.
+            ['AE', '24.23', '55.76', null], // In Oman near Al Ain; country is known, city is ambiguous.
             ['OM', '22.00', '59.80', null], // Within the coarse box but unknown far-from-reference point.
             ['QA', '25.29', '51.53', 'AE'], // Never trust a posted country hint as proof.
             ['AE', '0.00', '0.00', 'AE'], // Matching hint cannot bypass bounds.
@@ -111,8 +111,12 @@ final class DeliveryDetailsTest extends TestCase
             $this->error($fields + ['location_confirmed' => 'false'], 'location_confirmed', $cc);
             $q = $this->data($fields + ['location_confirmed' => '1'], $cc);
             $this->assertTrue($q['location_confirmed']);
-            $expected = $cc === 'QA' && $y === '23.59' ? ['OM', 'Muscat']
-                : ($cc === 'QA' && $y === '25.29' ? ['QA', 'Doha'] : [null, null]);
+            $expected = match ($y) {
+                '23.59' => ['OM', 'Muscat'],
+                '24.23' => ['OM', null],
+                '25.29' => ['QA', 'Doha'],
+                default => [null, null],
+            };
             $this->assertSame($expected, [$q['suggested_country'], $q['suggested_city']]);
             $this->assertSame('Demo District', $q['city']);
             $this->assertStringStartsWith('https://www.google.com/maps/search/', $q['maps_url']);
@@ -151,11 +155,21 @@ final class DeliveryDetailsTest extends TestCase
             $this->assertSame($city, $result['suggested_city']);
             $this->assertSame('My manually entered locality', $result['city']);
         }
-        // Two equally near towns across one country do not create a false positive.
-        $this->error(['latitude'=>'25.290','longitude'=>'51.475'], 'location_confirmed','QA');
-        $q = $this->data(['latitude'=>'25.290','longitude'=>'51.475','location_confirmed'=>'1'], 'QA');
+        // An ambiguous city does not make the country ambiguous.
+        $q = $this->data(['latitude'=>'25.290','longitude'=>'51.475'], 'QA');
         $this->assertNull($q['suggested_city']);
-        $this->assertNull($q['suggested_country']);
+        $this->assertSame('QA', $q['suggested_country']);
+    }
+
+    public function test_market_detection_covers_outlying_areas_and_enclaves_without_guessing_a_city(): void
+    {
+        $validator = new DeliveryDetails;
+        $this->assertSame(['country' => 'AE', 'city' => null], $validator->suggestedLocation('24.94', '55.26'));
+        $this->assertSame(['country' => 'QA', 'city' => null], $validator->suggestedLocation('24.7', '51.2'));
+        $this->assertSame(['country' => 'OM', 'city' => null], $validator->suggestedLocation('22.5', '57.75'));
+        $this->assertSame(['country' => 'OM', 'city' => null], $validator->suggestedLocation('25.293', '56.278'));
+        $this->assertNull($validator->suggestedLocation('22.00', '59.80'));
+        $this->error(['latitude' => '24.94', 'longitude' => '55.26'], 'location_confirmed', 'OM');
     }
 
     public function test_global_limits_check_before_rounding_and_reject_malformed_even_with_confirmation(): void
