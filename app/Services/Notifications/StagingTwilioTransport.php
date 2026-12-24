@@ -81,7 +81,7 @@ final class StagingTwilioTransport
         if ($row->status!=='accepted') {return $row->status;}
         try {
             [$account,$token,$sender]=$this->profile();
-            if ($account!==$row->provider_account || !preg_match('/^SM[0-9a-fA-F]{32}$/D',(string)$row->provider_sid)) {return 'unverified';}
+            if ($account!==$row->provider_account || !TwilioContentWire::validMessageSid($row->provider_sid)) {return 'unverified';}
             $r=Http::withBasicAuth($account,$token)->acceptJson()->withoutRedirecting()->connectTimeout(3)->timeout(8)
                 ->get('https://api.twilio.com/2010-04-01/Accounts/'.$account.'/Messages/'.$row->provider_sid.'.json');
             $d=$r->json();

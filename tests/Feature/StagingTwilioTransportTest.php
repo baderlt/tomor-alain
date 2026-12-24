@@ -95,7 +95,7 @@ final class StagingTwilioTransportTest extends TestCase
         $row=Notice::sole();
         Queue::assertPushed(SimulateMarketAdminNotice::class,fn($j)=>$j->outboxId===$row->id);
         $this->assertSame(StagingTwilioTransport::MODE,$row->transport);
-        $account='AC'.str_repeat('1',32); $sid='SM'.str_repeat('3',32); $requests=[];
+        $account='AC'.str_repeat('1',32); $sid='MM'.str_repeat('3',32); $requests=[];
         Http::fake(function ($r) use (&$requests,$account,$sid,$row) {
             $requests[]=[$r->method(),$r->url()];
             $this->assertSame(0,DB::transactionLevel());

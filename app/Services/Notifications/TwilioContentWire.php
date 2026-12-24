@@ -123,11 +123,16 @@ final class TwilioContentWire
     public function readAccepted(int $httpStatus,#[SensitiveParameter] array $data,#[SensitiveParameter] array $request): array
     {
         $sid=$data['sid']??null;
-        self::check($httpStatus===201 && is_string($sid) && preg_match('/^SM[0-9a-fA-F]{32}$/D',$sid)===1
+        self::check($httpStatus===201 && self::validMessageSid($sid)
             && ($data['account_sid']??null)===$this->accountSid && ($data['from']??null)===$this->from
             && is_string($request['form']['To']??null) && ($data['to']??null)===$request['form']['To']
             && in_array($data['status']??null,['accepted','queued','sending','sent'],true));
         return ['message_sid'=>$sid,'submission_status'=>$data['status']]; // No PII/provider body persisted.
+    }
+
+    public static function validMessageSid(mixed $sid): bool
+    {
+        return is_string($sid) && preg_match('/^(?:SM|MM)[0-9a-fA-F]{32}$/D',$sid) === 1;
     }
 
     public function __debugInfo(): array { return ['schema'=>self::SCHEMA]; }
