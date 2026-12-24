@@ -156,6 +156,31 @@ class AdminMarketReportingTest extends TestCase
         $this->assertSame('pending', $sim->fresh()->status);
     }
 
+    public function test_staging_admin_opens_on_visible_preview_orders_and_keeps_live_data_separate(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]))->withSession(['locale' => 'en']);
+        config(['app.multi_country' => true, 'storefront_country.catalog_preview' => true]);
+        $this->order('STAGE-UAE', 'AE', 'AED', '45.00', 'pending', ['market_order_snapshot' => ['scope' => 'staging_cod']]);
+        $this->order('STAGE-QATAR', 'QA', 'QAR', '72.00', 'pending', ['market_order_snapshot' => ['scope' => 'staging_cod']]);
+        $this->order('LIVE-LEGACY', null, 'AED', '100.00', 'pending');
+
+        try {
+            $this->app->detectEnvironment(fn () => 'staging');
+            $this->get(route('admin.dashboard'))->assertOk()->assertViewHas('source', 'preview')
+                ->assertViewHas('selectedCountry', 'AE')->assertViewHas('currency', 'AED')
+                ->assertViewHas('recentOrders', fn ($orders) => $orders->pluck('number')->all() === ['STAGE-UAE'])
+                ->assertSee('Simulated orders only')->assertSee('STAGE-UAE')->assertDontSee('LIVE-LEGACY');
+            $this->get(route('admin.orders.index'))->assertOk()->assertViewHas('source', 'preview')
+                ->assertSee('STAGE-UAE')->assertSee('STAGE-QATAR')->assertDontSee('LIVE-LEGACY');
+            $this->get(route('admin.dashboard', ['country' => 'QA']))->assertOk()->assertViewHas('currency', 'QAR')
+                ->assertViewHas('recentOrders', fn ($orders) => $orders->pluck('number')->all() === ['STAGE-QATAR']);
+            $this->get(route('admin.dashboard', ['source' => 'live']))->assertOk()->assertSee('LIVE-LEGACY')->assertDontSee('STAGE-UAE');
+            $this->get(route('admin.orders.index', ['source' => 'live']))->assertOk()->assertSee('LIVE-LEGACY')->assertDontSee('STAGE-UAE');
+        } finally {
+            $this->app->detectEnvironment(fn () => 'testing');
+        }
+    }
+
     public function test_mail_render_and_tracking_payload_keep_the_saved_currency_and_precision_without_sending(): void
     {
         Http::preventStrayRequests();

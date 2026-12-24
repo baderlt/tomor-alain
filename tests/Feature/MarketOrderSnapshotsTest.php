@@ -145,6 +145,22 @@ class MarketOrderSnapshotsTest extends TestCase
         return $this->postJson(route('checkout.market.order'),$body);
     }
 
+    public function test_cash_checkout_uses_the_original_receipt_layout(): void
+    {
+        $this->choose('OM');
+        $body = $this->body($this->review('OM'));
+
+        $this->post(route('checkout.market.order'), ['cart_revision' => 'stale'] + $body)->assertConflict()
+            ->assertSee('class="success-card"', false)->assertSee('data-market-order-conflict', false)
+            ->assertDontSee('data-market-order-receipt', false);
+        $this->post(route('checkout.market.order'), $body)->assertCreated()
+            ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertSee('class="store-header"', false)->assertSee('class="store-footer"', false)
+            ->assertSee('class="success-card"', false)->assertSee('data-market-order-receipt', false)
+            ->assertSee('15.263 OMR')->assertDontSee(self::ADDRESS)->assertDontSee(self::PHONE);
+        $this->noExternalEffects();
+    }
+
     public function test_explicit_cod_closure_restores_snapshot_targets_once_and_leaves_prices_immutable(): void
     {
         $this->choose('OM');

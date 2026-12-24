@@ -1,4 +1,5 @@
 @use('App\Support\AdminOrderDisplay')
+@use('App\Support\AdminOrderReports')
 <!DOCTYPE html>
 <html class="admin-document" lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
@@ -71,14 +72,14 @@
 
     <div class="admin-main">
         @php
-            [$adminRecentOrders, $adminNewOrdersCount] = \Illuminate\Support\Facades\Cache::remember(
-                'admin.header.real-orders.v2',
-                now()->addSeconds(30),
-                fn () => [
-                    \App\Support\AdminOrderReports::orders()->latest()->take(6)->get(),
-                    \App\Support\AdminOrderReports::orders()->where('status', 'pending')->count(),
-                ],
-            );
+            $notificationSource = $source ?? AdminOrderReports::defaultSource();
+            $recentOrdersForHeader = fn () => [
+                AdminOrderReports::orders($notificationSource)->latest()->orderByDesc('id')->take(6)->get(),
+                AdminOrderReports::orders($notificationSource)->where('status', 'pending')->count(),
+            ];
+            [$adminRecentOrders, $adminNewOrdersCount] = $notificationSource === 'preview'
+                ? $recentOrdersForHeader()
+                : \Illuminate\Support\Facades\Cache::remember('admin.header.real-orders.v2', now()->addSeconds(30), $recentOrdersForHeader);
         @endphp
 
         <header class="admin-header">
@@ -98,7 +99,7 @@
                     <div class="admin-notification-panel">
                         <div class="admin-notification-head">
                             <strong>{{ __('admin.new_orders') }}</strong>
-                            <a href="{{ route('admin.orders.index') }}">{{ __('admin.view_all') }}</a>
+                            <a href="{{ route('admin.orders.index', ['source' => $notificationSource]) }}">{{ __('admin.view_all') }}</a>
                         </div>
                         @forelse($adminRecentOrders as $notificationOrder)
                             <a class="admin-notification-item" href="{{ route('admin.orders.show', $notificationOrder) }}">

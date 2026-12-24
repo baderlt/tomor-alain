@@ -22,6 +22,7 @@ return [
     'mark_cancelled' => 'Simuler une annulation',
     'retry' => 'Réessayer le paiement simulé',
     'status' => 'Statut du paiement test',
+    'hosted_checking' => 'Nous vérifions le statut de votre paiement. Veuillez ne pas payer une deuxième fois.',
     'pending' => 'Paiement test en attente',
     'paid' => 'Paiement simulé réussi',
     'failed' => 'Paiement simulé échoué',

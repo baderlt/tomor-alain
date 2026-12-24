@@ -48,6 +48,8 @@
     .storefront .delivery-country-dialog::backdrop{background:rgba(18,15,10,.55)}
     .storefront .delivery-country-dialog h2{padding-inline-end:0}
     .storefront .delivery-country-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
+    .storefront .checkout-phone-review-number{display:block;margin-block:0 20px;padding:10px;border:1px solid var(--store-line);border-radius:10px;background:#faf8f3;text-align:center;font-size:1.45rem;font-weight:800;font-variant-numeric:tabular-nums}
+    .storefront .checkout-phone-dialog .delivery-country-actions .btn{flex:1 0 auto;justify-content:center;margin:0}
     .storefront .checkout-map-marker{border:0;background:transparent}.storefront .checkout-map-marker>span{position:relative;width:34px;height:34px;display:block;border:3px solid #fff;border-radius:50% 50% 50% 0;background:var(--primary);box-shadow:0 5px 14px rgba(0,0,0,.32);transform:rotate(-45deg)}.storefront .checkout-map-marker>span::after{position:absolute;inset:8px;border-radius:50%;background:#fff;content:""}
     .storefront .map-selection-hint{display:block;text-align:center;font-size:.73rem}.storefront .checkout-manual-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px;padding:18px;border:1px solid color-mix(in srgb,var(--primary) 28%,var(--store-line));border-radius:14px;background:#fff}.storefront .checkout-manual-fields .location-mode-button{grid-column:1/-1}
     .storefront .location-picker-button{min-height:42px;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--primary);border-radius:10px;background:#fff;color:var(--store-ink);font-size:.85rem;font-weight:800}
@@ -70,6 +72,7 @@
     .order-success-section .success-card{width:min(720px,100%);margin-inline:auto;padding:50px;border:1px solid var(--store-line);border-radius:25px;background:#fff;text-align:center;box-shadow:var(--store-shadow)}
     .order-success-section .success-icon{width:70px;height:70px;display:grid;place-items:center;margin:0 auto 18px;border-radius:50%;background:#e4f7e9;color:var(--store-success)}
     .payment-failed-actions{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:22px;flex-wrap:wrap}.payment-failed-actions form{margin:0}.storefront .payment-whatsapp-button{background:#20b958;color:#fff;box-shadow:0 12px 28px rgba(32,185,88,.22)}.storefront .payment-whatsapp-button:hover{background:#179c49;color:#fff;box-shadow:0 17px 35px rgba(32,185,88,.3)}
+    .payment-failed-actions [data-payment-action-status]:empty{display:none}
     .order-success-section .order-receipt{margin:25px 0;text-align:start}
     .checkout-summary-item,.receipt-item{display:grid!important;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:12px}
     .summary-item-image{width:58px;height:58px;display:grid;place-items:center;overflow:hidden;border-radius:14px;background:var(--store-soft);color:var(--primary);font-weight:900}.summary-item-image img{width:100%;height:100%;object-fit:cover}.summary-item-copy{min-width:0;text-align:start}

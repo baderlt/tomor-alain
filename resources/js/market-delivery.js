@@ -5,6 +5,17 @@ if (form) {
     const prefix = form.elements.contact_country;
     const submit = document.querySelector('button[form="checkout-order-form"]');
     const notice = form.querySelector('[data-delivery-error]');
+    const phoneReview = form.querySelector('[data-phone-review]');
+    const confirmPhone = (phone) => {
+        phoneReview.querySelector('[data-phone-review-number]').textContent = phone;
+        phoneReview.returnValue = '';
+        return new Promise((resolve) => {
+            phoneReview.showModal();
+            phoneReview.addEventListener('close', () => resolve(phoneReview.returnValue === 'confirmed'), { once: true });
+        });
+    };
+    phoneReview.querySelector('[data-phone-review-edit]').addEventListener('click', () => phoneReview.close());
+    phoneReview.querySelector('[data-phone-review-confirm]').addEventListener('click', () => phoneReview.close('confirmed'));
     const syncPrefix = () => {
         form.querySelectorAll('[data-prefix]').forEach((flag) => { flag.hidden = flag.dataset.prefix !== prefix.value; });
         form.elements.phone.placeholder = prefix.value === 'AE' ? form.elements.phone.dataset.uaePlaceholder : '';
@@ -51,6 +62,8 @@ if (form) {
         const fields = snapshot();
         const { _token, storefront_market, payment_method, ...delivery } = fields;
         const marker = () => ({ _token, storefront_market, cart_revision: form.elements.cart_revision.value });
+        let submittingOrder = false;
+        let editingPhone = false;
         try {
             if (form.dataset.confirmed !== '1') {
                 const confirmed = await request(form.dataset.confirmUrl, { ...marker(), country: storefront_market });
@@ -77,6 +90,14 @@ if (form) {
             } else {
                 throw new Error(form.dataset.unavailable);
             }
+            // Confirm the exact number already validated and bound to this order review.
+            if (!await confirmPhone(result.normalized_phone)) {
+                editingPhone = true;
+                return;
+            }
+            if (JSON.stringify(fields) !== JSON.stringify(snapshot()) || result.revision !== form.elements.cart_revision.value) {
+                throw new Error(form.dataset.changed);
+            }
             const finalForm = document.createElement('form');
             finalForm.method = 'POST';
             finalForm.action = form.dataset.orderUrl;
@@ -87,12 +108,17 @@ if (form) {
             }
             document.body.append(finalForm);
             finalForm.submit();
+            submittingOrder = true;
         } catch (error) {
             notice.textContent = error instanceof TypeError ? form.dataset.changed : error.message;
             notice.hidden = false;
             notice.scrollIntoView({ block: 'center' });
-            submit.disabled = false;
-            submit.innerHTML = original;
+        } finally {
+            if (!submittingOrder) {
+                submit.disabled = false;
+                submit.innerHTML = original;
+                if (editingPhone) form.elements.phone.focus();
+            }
         }
     });
 }

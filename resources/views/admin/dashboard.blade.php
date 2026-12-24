@@ -6,7 +6,7 @@
 <section class="admin-card">
     <form class="admin-filters" method="GET" action="{{ route('admin.dashboard') }}">
         <select name="country" aria-label="{{ __('admin.dashboard_country') }}">
-            <option value="">{{ __('admin.dashboard_unrecorded') }}</option>
+            <option value="unrecorded" @selected($selectedCountry === 'unrecorded')>{{ __('admin.dashboard_unrecorded') }}</option>
             @foreach($countries as $code => $countryCurrency)
                 <option value="{{ $code }}" @selected($selectedCountry === $code)>{{ AdminOrderDisplay::country($code) }} ({{ $countryCurrency }})</option>
             @endforeach
@@ -101,7 +101,7 @@
 
 <div class="dashboard-grid">
     <section class="admin-card">
-        <div class="card-header"><h2>{{ __('admin.recent_orders') }}</h2><a href="{{ route('admin.orders.index', ['country' => $selectedCountry ?? 'unrecorded', 'currency' => $currency, 'source' => $source]) }}">{{ __('admin.view_all') }}</a></div>
+        <div class="card-header"><h2>{{ __('admin.recent_orders') }}</h2><a href="{{ route('admin.orders.index', ['country' => $selectedCountry, 'currency' => $currency, 'source' => $source]) }}">{{ __('admin.view_all') }}</a></div>
         <div class="table-wrap responsive-table">
             <table>
                 <thead><tr><th>{{ __('admin.order') }}</th><th>{{ __('admin.customer') }}</th><th>{{ __('admin.total') }}</th><th>{{ __('admin.status') }}</th><th>{{ __('admin.date') }}</th></tr></thead>

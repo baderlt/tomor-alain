@@ -221,6 +221,18 @@
         @error('payment_method')<small class="field-error">{{ $message }}</small>@enderror
         @error('cart')<small class="field-error">{{ $message }}</small>@enderror
         @if($deliveryCheckout && !$selectedPaymentMethod)<small class="field-error">{{ __('store.payment_unavailable') }}</small>@endif
+        @if($deliveryCheckout)
+        <dialog class="checkout-details-dialog delivery-country-dialog checkout-phone-dialog" data-phone-review
+            aria-labelledby="checkout-phone-review-title" aria-describedby="checkout-phone-review-hint">
+            <h2 id="checkout-phone-review-title">{{ __('store-delivery.phone_review_title') }}</h2>
+            <p id="checkout-phone-review-hint">{{ __('store-delivery.phone_review_hint') }}</p>
+            <bdi class="checkout-phone-review-number" dir="ltr" data-phone-review-number></bdi>
+            <div class="delivery-country-actions">
+                <button type="button" class="btn btn-secondary" data-phone-review-edit autofocus>{{ __('store-delivery.phone_review_edit') }}</button>
+                <button type="button" class="btn" data-phone-review-confirm>{{ __('store-delivery.phone_review_confirm') }}</button>
+            </div>
+        </dialog>
+        @endif
         @unless($deliveryCheckout)
         <div class="checkout-details-modal" data-bnpl-modal
             data-hint-tabby="{{ __('store.bnpl_details_hint_tabby') }}"

@@ -141,17 +141,18 @@ final class MarketOrderReview
             }
             return ['replayed'=>!$new,'payment'=>app(MarketPayments::class)->present($a)];
         }
-        return $this->receipt($order,!$new);
+        return $this->receipt($order, !$new, includeImages: ! $r->expectsJson());
     }
 
-    private function receipt(Order $order,bool $replayed): array
+    public function receipt(Order $order, bool $replayed = false, bool $includeImages = false): array
     {
         $s=$order->market_order_snapshot;
         $result=Arr::only($s['amounts'],self::COLUMNS);
         $result['number']=$order->number; $result['country']=$order->delivery_country_code;
-        $result['method']='cod'; $result['replayed']=$replayed;
-        $result['items']=$order->items->map(static function($row){
+        $result['method']=$order->payment_method; $result['replayed']=$replayed;
+        $result['items']=$order->items->map(static function($row) use ($includeImages){
             return ['name'=>$row->product_name,'variant_name'=>$row->variant_name,'sku'=>$row->sku,'quantity'=>(int)$row->quantity]
+                + ($includeImages ? ['image' => $row->image] : [])
                 +Arr::only($row->market_price_snapshot,['regular_price','unit_price','line_discount','line_total']);
         })->values()->all();
         return $result;

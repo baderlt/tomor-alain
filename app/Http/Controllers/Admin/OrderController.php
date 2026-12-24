@@ -31,7 +31,7 @@ class OrderController extends Controller
         ]);
 
         $country = $filters['country'] ?? null;
-        $source = $filters['source'] ?? 'live';
+        $source = $filters['source'] ?? AdminOrderReports::defaultSource();
         $base = AdminOrderReports::orders($source);
         $orders = (clone $base)
             ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))

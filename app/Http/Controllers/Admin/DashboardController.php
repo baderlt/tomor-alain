@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\ContactMessage;
+use App\Models\Country;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -24,19 +25,21 @@ class DashboardController extends Controller
         $countries = AdminOrderReports::countries();
         $previewAllowed = AdminOrderReports::previewAllowed();
         $filters = $request->validate([
-            'country' => ['nullable', Rule::in($countries->keys()->all())],
+            'country' => ['nullable', Rule::in([...$countries->keys()->all(), 'unrecorded'])],
             'currency' => ['nullable', 'string', 'regex:/^[A-Z]{3}$/D'],
             'source' => ['nullable', Rule::in($previewAllowed ? ['live', 'preview'] : ['live'])],
         ]);
-        $selectedCountry = $filters['country'] ?? null;
-        $source = $filters['source'] ?? 'live';
+        $defaultSource = AdminOrderReports::defaultSource();
+        $source = $filters['source'] ?? $defaultSource;
+        $selectedCountry = $filters['country'] ?? ($source === 'preview' && $defaultSource === 'preview' && $countries->has(Country::DEFAULT_CODE)
+            ? Country::DEFAULT_CODE : 'unrecorded');
         $orders = AdminOrderReports::orders($source);
         $currencies = AdminOrderReports::currencies($orders, $countries);
         $currency = $filters['currency'] ?? $countries->get($selectedCountry) ?? Setting::currencyCode();
         $currencies = $currencies->push($currency)->unique()->sort()->values();
         $orders->where('currency', $currency);
         if (AdminOrderReports::has('delivery_country_code')) {
-            $selectedCountry === null ? $orders->whereNull('delivery_country_code') : $orders->where('delivery_country_code', $selectedCountry);
+            $selectedCountry === 'unrecorded' ? $orders->whereNull('delivery_country_code') : $orders->where('delivery_country_code', $selectedCountry);
         }
         $sales = (clone $orders)->where('status', '!=', 'cancelled');
 

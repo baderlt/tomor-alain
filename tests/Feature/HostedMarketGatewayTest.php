@@ -123,7 +123,9 @@ class HostedMarketGatewayTest extends TestCase
         $response=$this->payment($o);
         $this->postJson($path,$hook,['MyFatoorah-Signature'=>$signature])->assertOk();
         $this->postJson($path,$hook,['MyFatoorah-Signature'=>$signature])->assertOk();
-        $this->get('/payments/market/myfatoorah/return/'.$a->public_id.'?paymentId=0098765')->assertOk();
+        $this->get('/payments/market/myfatoorah/return/'.$a->public_id.'?paymentId=0098765')->assertOk()
+            ->assertHeader('Referrer-Policy', 'no-referrer')->assertSee('class="success-card"', false)
+            ->assertSee(__('store.order_success'))->assertDontSee($o->number)->assertDontSee('4.321 OMR');
         $date=$o->fresh()->paid_at;
         $gw->signal('OM','763910','0098765',$o->number);
         $this->assertSame('confirmed',$o->fresh()->status);

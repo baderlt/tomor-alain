@@ -34,6 +34,11 @@ final class AdminOrderReports
         return MarketPreview::enabled() && self::has('market_order_snapshot');
     }
 
+    public static function defaultSource(): string
+    {
+        return app()->environment('staging') && self::previewAllowed() ? 'preview' : 'live';
+    }
+
     public static function orders(string $source = 'live'): Builder
     {
         $query = Order::query();

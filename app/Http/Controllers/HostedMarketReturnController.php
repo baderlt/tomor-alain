@@ -21,8 +21,9 @@ final class HostedMarketReturnController
             $row=MarketPaymentAttempt::where('public_id',$attempt)->where('mode',HostedMarketGateway::MODE)->first();
             if (!$row) {return response('',404,$headers);}
             $gateway->reconcile($row,$id);
-        } catch (\Throwable) {return response('Payment status is being checked. Do not pay again.',503,$headers);}
+            $row->refresh();
+        } catch (\Throwable) {return MarketPaymentController::renderHostedStatus('pending', 503);}
         // A browser return discloses no customer, order, or financial information.
-        return response('Payment status received. You can return to the store.',200,$headers);
+        return MarketPaymentController::renderHostedStatus($row->reconciliation_required ? 'needs_review' : $row->status, 200);
     }
 }

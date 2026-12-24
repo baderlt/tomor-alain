@@ -2,17 +2,18 @@
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     @php
+        $privateOrderResult = $privateOrderResult ?? false;
         $preview = $marketPreview ?? false;
-        $showIntro = $preview && config('app.storefront_intro');
+        $showIntro = !$privateOrderResult && $preview && config('app.storefront_intro');
         $canBuy = !$preview || ($marketCanBuy ?? false);
         $showPicker = $preview && !empty($marketChoices);
         $cartMarket = $marketCartPreview ?? false;
-        $showCart = $canBuy || $cartMarket;
+        $showCart = !$privateOrderResult && ($canBuy || $cartMarket);
         $marketHeaderSubtotal = isset($marketCartQuote['subtotal'], $marketCartQuote['currency']) ? $marketCartQuote['subtotal'].' '.$marketCartQuote['currency'] : __('store-cart-market.unknown_total');
         $siteName = $storeSettings['store_name'] ?? config('app.name');
         $metaTitle = trim(($title ?? $storeSettings['default_meta_title'] ?? $siteName).'');
         $metaDescription = $description ?? $storeSettings['default_meta_description'] ?? '';
-        $canonical = $canonical ?? url()->current();
+        $canonical = $privateOrderResult ? route('products.index') : ($canonical ?? url()->current());
         $ogImage = $ogImage ?? (! empty($storeSettings['logo']) ? asset('storage/'.$storeSettings['logo']) : null);
     @endphp
     <meta charset="utf-8">
@@ -21,7 +22,8 @@
     <meta name="theme-color" content="{{ $storeSettings['primary_color'] ?? '#d99a16' }}">
     <title>{{ $metaTitle }}</title>
     <meta name="description" content="{{ $metaDescription }}">
-    @unless(config('app.allow_indexing'))<meta name="robots" content="noindex, nofollow">@endunless
+    @if($privateOrderResult || !config('app.allow_indexing'))<meta name="robots" content="noindex, nofollow">@endif
+    @if($privateOrderResult)<meta name="referrer" content="no-referrer">@endif
     <link rel="canonical" href="{{ $canonical }}">
     <meta property="og:type" content="{{ $ogType ?? 'website' }}">
     <meta property="og:title" content="{{ $metaTitle }}">
@@ -58,14 +60,14 @@
     @endif
     @vite('resources/js/storefront.js')
     @stack('head')
-    @if(!$preview) @include('partials.meta-pixel') @endif
+    @if(!$privateOrderResult && !$preview) @include('partials.meta-pixel') @endif
 </head>
 <body class="storefront @yield('body_class')" @if($cartMarket) data-cart-market data-cart-review-url="{{ route('cart.index') }}" data-cart-stale-text="{{ __('store-cart-market.stale') }}" data-cart-review-text="{{ __('store-cart-market.review_cart') }}" @endif @if($preview) data-market-code="{{ $marketCode }}" @endif data-product-fallback-image="{{ asset('images/product-fallback.svg') }}" data-cart-error="{{ __('store.cart_request_failed') }}" data-loading-label="{{ __('store.working') }}">
     @if($showIntro)
         @include('partials.storefront-intro', ['introSection' => 'body'])
     @endif
     <a class="skip-link" href="#main-content">{{ __('store.skip_to_content') }}</a>
-    @if(!$preview && app(\App\Services\MetaTracking::class)->enabled())
+    @if(!$privateOrderResult && !$preview && app(\App\Services\MetaTracking::class)->enabled())
         <noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id={{ config('meta.pixel_id') }}&amp;ev=PageView&amp;noscript=1"></noscript>
     @endif
 
@@ -177,7 +179,7 @@
 @endif
 <main id="main-content">@yield('content')</main>
 
-    @unless(request()->routeIs('checkout.*'))
+    @if($privateOrderResult || !request()->routeIs('checkout.*'))
         <section class="trust-strip" aria-label="{{ __('store.store_benefits') }}">
             <div class="container trust-grid">
                 <article><span><x-store-icon name="truck"/></span><div><strong>{{ __('store.fast_delivery') }}</strong><small>{{ __('store.fast_delivery_text') }}</small></div></article>
@@ -186,7 +188,7 @@
                 <article><span><x-store-icon name="headset"/></span><div><strong>{{ __('store.customer_support') }}</strong><small>{{ __('store.customer_support_text') }}</small></div></article>
             </div>
         </section>
-    @endunless
+    @endif
 
     <footer class="store-footer">
         <div class="container footer-main">
@@ -253,7 +255,7 @@
     @include('partials.cart-drawer')
 @endif
 
-    @if((!$preview || $cartMarket) && !request()->routeIs('checkout.*'))
+    @if($showCart && (!$preview || $cartMarket) && !request()->routeIs('checkout.*'))
     <button class="mobile-cart-bar" type="button" data-cart-open data-mobile-cart data-default-label="{{ __('store.view_cart') }}" @if($cartCount < 1) hidden @endif>
             <span><x-store-icon name="cart"/><b data-cart-count>{{ $cartCount }}</b></span>
             <strong data-mobile-cart-label role="status" aria-live="polite">{{ __('store.view_cart') }}</strong>

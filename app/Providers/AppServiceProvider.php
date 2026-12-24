@@ -53,7 +53,19 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer(['layouts.store', 'store.*', 'partials.cart-drawer-content'], function ($view) {
             $request = request();
-            if (in_array($view->name(), ['store.market-order-receipt','store.market-order-conflict','store.market-payment-gateway','store.market-payment-result','store.market-payment-conflict'], true)) { return; }
+            if (in_array($view->name(), ['store.market-order-receipt','store.market-order-conflict','store.market-payment-gateway','store.market-payment-result','store.market-payment-conflict','store.market-hosted-status'], true)) { return; }
+
+            if ($view->name() === 'layouts.store' && ($view->getData()['privateOrderResult'] ?? false)) {
+                $settings = Setting::allCached();
+                $view->with([
+                    'storeSettings' => $settings,
+                    'announcementText' => trim((string) ($settings['announcement_text_'.app()->getLocale()] ?? '')) ?: __('store.delivery_message'),
+                    'navCategories' => Category::cachedNavigation(),
+                    'storefrontPaymentMethods' => collect(),
+                ]);
+
+                return;
+            }
 
             $market = MarketPreview::viewData($request);
             $view->with($market);

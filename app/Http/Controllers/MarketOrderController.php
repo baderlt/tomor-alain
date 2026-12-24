@@ -28,7 +28,14 @@ final class MarketOrderController
                 : response()->view('store.market-order-conflict',[],503,$headers);
         }
         $status=$receipt['replayed'] ? 200 : 201;
-        if (isset($receipt['payment'])) {return MarketPaymentController::render($request,$receipt['payment'],$status);}
+        if (isset($receipt['payment'])) {
+            $payment = $receipt['payment'];
+            if (! $request->expectsJson() && ($payment['status'] !== 'pending' || $payment['needs_review'])) {
+                return redirect()->route('checkout.market.payment.show', ['attempt' => $payment['id']], 303, $headers);
+            }
+
+            return MarketPaymentController::render($request, $payment, $status);
+        }
         return $request->expectsJson() ? response()->json(['receipt'=>$receipt],$status,$headers)
             : response()->view('store.market-order-receipt',compact('receipt'),$status,$headers);
     }

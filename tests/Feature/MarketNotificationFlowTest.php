@@ -85,10 +85,10 @@ class MarketNotificationFlowTest extends TestCase
         $this->postJson(route('checkout.delivery.country'),$this->marker()+['country'=>$code,'confirm_change'=>'1'])->assertOk();
     }
 
-    private function place(string $code, string $method='cod'): array
+    private function place(string $code, string $method='cod', array $delivery=[]): array
     {
         $this->choose($code);
-        $review=$this->postJson(route('checkout.delivery.review'),$this->marker()+[
+        $review=$this->postJson(route('checkout.delivery.review'),$this->marker()+$delivery+[
             'delivery_country'=>$code, 'contact_country'=>'QA','phone'=>self::PHONE, 'city'=>'Fixture City',
             'address'=>self::ADDRESS,'latitude'=>self::COORDS[$code][0], 'longitude'=>self::COORDS[$code][1],
             'location_country'=>$code,'location_confirmed'=>1])->assertOk();
@@ -236,6 +236,41 @@ class MarketNotificationFlowTest extends TestCase
     public static function invalidRoutes(): array
     {
         return [['QA',null],['QA',self::RECIPIENT['OM']],['OM','invalid'],['OM',self::RECIPIENT['AE']]];
+    }
+
+    public static function mapAddresses(): array
+    {
+        $pin = 'https://www.google.com/maps?q=25.204800,55.270800';
+
+        return [
+            'checkout address with a localized map line' => [self::ADDRESS."\r\nرابط الموقع: ".$pin, self::ADDRESS],
+            'pin as the only address' => ['Position sur la carte: '.$pin, 'Fixture City'],
+            'map link for different coordinates' => [self::ADDRESS."\nMap location: https://www.google.com/maps?q=25.000000,55.000000", null],
+            'unrelated URL alongside the matching line' => [self::ADDRESS." https://example.test/\nMap location: ".$pin, null],
+        ];
+    }
+
+    #[DataProvider('mapAddresses')]
+    public function test_notice_separates_only_the_checkout_map_line_that_matches_the_saved_pin(string $address, ?string $expected): void
+    {
+        [$order]=$this->place('AE', delivery: ['address' => $address]);
+        $notice=Notice::sole();
+        $status=app(MarketNoticeDelivery::class)->process($notice->id);
+
+        if ($expected === null) {
+            $this->assertSame('blocked', $status);
+            $this->assertSame('invalid_snapshot', $notice->fresh()->last_error_code);
+            $this->assertSame(0, $notice->fresh()->attempts);
+        } else {
+            $this->assertSame('simulated', $status);
+            $this->assertSame(1, $notice->fresh()->attempts);
+            $payload=MarketWhatsAppPayload::compose($order, 'order_confirmed');
+            $this->assertSame($expected, $payload['address']);
+            $this->assertSame('https://www.google.com/maps/search/?api=1&query=25.204800%2C55.270800', $payload['maps_url']);
+        }
+
+        $this->assertSame(str_replace("\r\n", "\n", $address), $order->fresh()->address);
+        $this->ensureNoExternalDelivery($order);
     }
 
     #[DataProvider('invalidRoutes')]

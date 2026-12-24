@@ -22,6 +22,7 @@ return [
     'mark_cancelled' => 'Simulate cancellation',
     'retry' => 'Retry simulated payment',
     'status' => 'Test payment status',
+    'hosted_checking' => 'Your payment status is being checked. Please do not pay again.',
     'pending' => 'Awaiting test payment',
     'paid' => 'Simulated payment succeeded',
     'failed' => 'Simulated payment failed',

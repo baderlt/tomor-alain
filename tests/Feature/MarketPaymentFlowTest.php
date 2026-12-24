@@ -156,6 +156,33 @@ class MarketPaymentFlowTest extends TestCase
         return $this->postJson(route('checkout.market.payment.retry',$id),[]);
     }
 
+    public function test_checkout_outcomes_use_the_store_layout_without_revealing_private_order_data(): void
+    {
+        [, , $order, $attempt] = $this->online('OM');
+        $this->product->update(['name_en' => 'Renamed catalog item']);
+        $path = route('checkout.market.payment.show', $attempt->public_id);
+
+        $this->get($path)->assertOk()->assertSee('data-market-payment-gateway', false)
+            ->assertDontSee('data-market-order-receipt', false);
+        $this->simulate($attempt->public_id, 'failed')->assertOk();
+        $this->get($path)->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertSee('class="store-header"', false)->assertSee('class="store-footer"', false)
+            ->assertSee('class="success-card"', false)->assertSee(__('store.payment_not_completed_title'))
+            ->assertSee('10.392 OMR')->assertSee('data-payment-retry', false)
+            ->assertDontSee('data-meta-pixel', false)->assertDontSee(self::ADDRESS)->assertDontSee('+97455123456');
+        $this->get($path.'?unexpected=1')->assertConflict()->assertSee('class="success-card"', false)
+            ->assertSee('data-market-payment-conflict', false)->assertDontSee($order->number);
+
+        $retry = $this->retry($attempt->public_id)->assertSuccessful()->json('payment.id');
+        $this->post(route('checkout.market.payment.simulate', $retry), ['outcome' => 'paid'])->assertOk()
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertSee('class="store-header"', false)->assertSee('class="store-footer"', false)
+            ->assertSee('data-market-order-receipt', false)->assertSee(__('store.order_success'))
+            ->assertSee($order->number)->assertSee('Fixture box')->assertSee('10.392 OMR')
+            ->assertDontSee('Renamed catalog item')->assertDontSee(self::ADDRESS)->assertDontSee($order->public_token);
+        $this->originalStockConsumedOnlyOnce();
+    }
+
     #[DataProvider('markets')]
     public function test_regional_invoice_charge_and_exact_server_verified_settlement(string $market,string $currency,string $region,string $amount): void
     {

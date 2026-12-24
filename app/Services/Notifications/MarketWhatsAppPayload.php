@@ -81,7 +81,8 @@ final class MarketWhatsAppPayload
             && ($d['city']??null)===$order->city && ($d['address']??null)===$order->address
             && ($d['postal_code']??null)===$order->postal_code);
         $city=self::text($d['city'],120);
-        $address=self::text($d['address'],1000);
+        $map=self::maps($d);
+        $address=self::address($d, $city, $map !== null);
         $parts=[];
         if (($d['area']??null)!==null) { $parts[]=self::text($d['area'],160); }
         $parts[]=$address;
@@ -90,7 +91,7 @@ final class MarketWhatsAppPayload
         $name=$name===null || $name==='' || $name==='Staging customer' ? null : self::text($name,180);
         return ['country'=>$cc,'order_number'=>$order->number,'currency'=>$currency,'amount'=>$amount,
             'payment_method'=>$method,'payment_status'=>$status,'customer_name'=>$name,'customer_phone'=>$phone,
-            'city'=>$city,'address'=>implode(', ',$parts),'maps_url'=>self::maps($d)];
+            'city'=>$city,'address'=>implode(', ',$parts),'maps_url'=>$map];
     }
 
     private static function facts(#[SensitiveParameter] Order $o): ?array
@@ -143,6 +144,29 @@ final class MarketWhatsAppPayload
         $url='https://www.google.com/maps/search/?api=1&query='.rawurlencode($lat.','.$lon);
         self::check(!isset($delivery['maps_url']) || $delivery['maps_url']===$url);
         return $url;
+    }
+
+    private static function address(#[SensitiveParameter] array $delivery, string $city, bool $hasMap): string
+    {
+        $address=$delivery['address'] ?? null;
+        if (! $hasMap || ! is_string($address)) {
+            return self::text($address,1000);
+        }
+
+        // Ignore only the checkout's redundant map line. The template link comes from the validated pin.
+        $link='https://www.google.com/maps?q='.$delivery['latitude'].','.$delivery['longitude'];
+        $mapLines=[$link];
+        foreach (['ar','en','fr'] as $locale) {
+            $mapLines[]=__('store.map_location', [], $locale).': '.$link;
+        }
+        $lines=explode("\n",str_replace("\r\n","\n",$address));
+        $remaining=array_filter($lines, static fn (string $line) => ! in_array(trim($line, ' '), $mapLines, true));
+        $text=implode("\n", $remaining);
+        if (count($remaining) < count($lines) && preg_match('/^\s*$/uD', $text) === 1) {
+            return $city;
+        }
+
+        return self::text($text,1000);
     }
 
     private static function text(#[SensitiveParameter] mixed $value,int $max): string

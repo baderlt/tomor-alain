@@ -36,6 +36,7 @@
             </form>
             @if($deliveryReviewed)
                 <p role="status">{{ __('store-delivery.reviewed') }} <bdi>{{ $marketCartQuote['total'] }} {{ $marketCurrency }}</bdi></p>
+                <p>{{ __('store-delivery.phone_review_title') }} <strong><bdi dir="ltr">{{ $delivery['phone'] }}</bdi></strong></p>
                 @if($deliveryCanStageOrder ?? false)
                     @php($manualChoices = ($marketPaymentPreview ?? false) ? ($deliveryPaymentChoices ?? []) : ['cod' => ['key' => $deliveryStageKey, 'token' => $deliveryStageToken]])
                     @foreach($manualChoices as $method => $choice)

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\MarketPaymentAttempt;
+use App\Services\Storefront\MarketOrderReview;
 use App\Services\Storefront\MarketPayments;
 use App\Services\Storefront\MarketPaymentLifecycle;
 use DomainException;
@@ -44,7 +45,18 @@ final class MarketPaymentController
                 app(MarketPaymentLifecycle::class)->reconcile($a);
                 $a->refresh();
             } elseif ($b!==[]) {throw new DomainException();}
-            return self::render($r,$service->present($a),$status);
+            $payment = $service->present($a);
+            if (! $r->expectsJson() && $payment['status'] === 'paid' && ! $payment['needs_review']) {
+                $receipt = app(MarketOrderReview::class)->receipt($a->order()->with('items')->firstOrFail(), includeImages: true);
+
+                return response()->view('store.market-order-receipt', [
+                    'receipt' => $receipt,
+                    'payment' => $payment,
+                    'simulatedPayment' => $payment['simulation'],
+                ], $status, self::HEADERS);
+            }
+
+            return self::render($r,$payment,$status);
         } catch (DomainException|\Illuminate\Contracts\Encryption\DecryptException) {
             return $r->expectsJson()?response()->json(['code'=>'market_payment_conflict'],409,self::HEADERS)
                 :response()->view('store.market-payment-conflict',['attempt'=>$authorized?$attempt:null],409,self::HEADERS);
@@ -60,10 +72,15 @@ final class MarketPaymentController
         if ($r->expectsJson()) {return response()->json(['payment'=>$payment],$status,self::HEADERS);}
         if (($payment['simulation']??true)===false) {
             if ($url=$payment['hosted_url']??null) {return redirect()->away($url,303,self::HEADERS);}
-            return response($payment['status']==='paid'?'Payment confirmed.':'Payment status is being checked. Do not pay again.',
-                $payment['status']==='paid'?200:202,self::HEADERS);
+            return self::renderHostedStatus($payment['needs_review'] ? 'needs_review' : $payment['status']);
         }
         return response()->view($payment['status']==='pending' && !$payment['needs_review']?'store.market-payment-gateway':'store.market-payment-result',
             compact('payment'),$status,self::HEADERS);
+    }
+
+    public static function renderHostedStatus(string $status, ?int $code = null): Response
+    {
+        return response()->view('store.market-hosted-status', ['status' => $status],
+            $code ?? ($status === 'paid' ? 200 : 202), self::HEADERS);
     }
 }
