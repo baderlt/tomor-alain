@@ -41,7 +41,7 @@ final class StoreCountrySelectionController
         }
 
         if ($code !== null && \App\Services\Storefront\MarketCheckout::enabled()) {
-            $response->headers->setCookie(cookie('store_market', $code, 60 * 24 * 365, '/', null, $request->isSecure(), true, false, 'lax'));
+            $response->headers->setCookie(StoreCountryContext::preferenceCookie($request, $code));
         }
         $response->headers->set('Cache-Control', 'private, no-store');
 

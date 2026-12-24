@@ -68,6 +68,9 @@ return [
     'quick_view' => 'Quick view',
     'view_full_details' => 'View full product details',
     'loading_product' => 'Loading product…',
+    'loading_page' => 'Loading page…',
+    'loading_map' => 'Loading map…',
+    'loading_search' => 'Searching…',
     'unable_load_product' => 'Unable to load product details.',
     'product_images' => 'Product images',
     'payment_methods' => [

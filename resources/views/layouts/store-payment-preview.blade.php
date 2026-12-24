@@ -6,7 +6,9 @@
     <title>@yield('title')</title>
     @vite(['resources/css/storefront.css','resources/js/market-payment.js'])
 </head>
-<body class="storefront delivery-page"><main class="delivery-wrap stage-payment-wrap" data-payment-private>
+<body class="storefront delivery-page">
+    @include('partials.storefront-activity')
+    <main class="delivery-wrap stage-payment-wrap" data-payment-private>
     @yield('payment')
     <nav class="stage-order-links"><a class="continue-link" href="{{ route('products.index', [], false) }}">{{ __('store-payment-preview.return') }}</a></nav>
 </main></body></html>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Storefront\DeliveryDetails;
 use App\Services\Storefront\MarketCart;
 use App\Services\Storefront\MarketCheckout;
 use App\Services\Storefront\MarketPreview;
@@ -15,6 +16,8 @@ final class GuardDeliveryPreview
     private const CURRENCIES = ['AE' => 'AED', 'QA' => 'QAR', 'OM' => 'OMR'];
 
     private const CONTACT = ['contact_country', 'phone', 'city', 'area', 'address', 'postal_code'];
+
+    public function __construct(private readonly DeliveryDetails $delivery) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -63,8 +66,8 @@ final class GuardDeliveryPreview
             return $this->reject($request, 409);
         }
 
+        $hasPin = array_key_exists('latitude', $body) || array_key_exists('longitude', $body);
         if ($switch) {
-            $hasPin = array_key_exists('latitude', $body) || array_key_exists('longitude', $body);
             if ($hasPin && (! isset($body['latitude'], $body['longitude'])
                 || ! in_array($body['confirm_change'] ?? null, [true, 1, '1'], true))) {
                 return $this->reject($request, 409, true);
@@ -108,11 +111,24 @@ final class GuardDeliveryPreview
             return $this->reject($request, 409);
         }
 
+        if ($switch && $hasPin) {
+            $pin = $this->delivery->suggestedLocation($body['latitude'], $body['longitude']);
+            if ($destination === $code || ($pin['country'] ?? null) !== $destination) {
+                return $this->reject($request, 409);
+            }
+            $request->attributes->set('verified_country_switch_pin', $pin);
+        }
+
         return $this->protect($next($request));
     }
 
     private function reject(Request $request, int $status, bool $needsConsent = false): Response
     {
+        if ($status === 409 && ! $request->expectsJson() && ! $request->isJson()
+            && $request->routeIs('checkout.delivery.country')) {
+            return $this->protect(to_route('checkout.create', status: 303)->with('delivery_country_conflict', true));
+        }
+
         $message = $status === 404 ? 'Not Found' : __($needsConsent ? 'store-delivery.confirm_edited' : 'store-market.cart_changed');
         $response = $request->expectsJson()
             ? response()->json($status === 404 ? ['message' => $message] : ['code' => $needsConsent ? 'delivery_country_confirmation_required' : 'market_cart_changed', 'message' => $message], $status)

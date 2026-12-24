@@ -115,6 +115,57 @@ class DynamicMarketCheckoutTest extends TestCase
         $this->unchanged();
     }
 
+    public function test_conflicting_map_switch_recovers_to_checkout_without_replaying_or_saving_the_pin(): void
+    {
+        $this->choose('AE')->assertOk();
+        $oldMarker = $this->marker();
+        $this->choose('QA')->assertOk();
+
+        $route = route('checkout.delivery.country');
+        $request = ['country' => 'AE', 'latitude' => '25.32354', 'longitude' => '55.38774',
+            'confirm_change' => '1', 'phone' => '55123456'];
+        $this->postJson($route, $request + $oldMarker)->assertConflict();
+        $this->post($route, $request + $oldMarker)->assertStatus(303)->assertRedirectToRoute('checkout.create');
+        $this->get(route('checkout.create'))->assertOk()->assertSee(__('store-market.cart_changed'))
+            ->assertSee('data-market-code="QA"', false);
+        $this->get($route.'?latitude=25.32354')->assertRedirectToRoute('checkout.create');
+        $this->get(route('checkout.delivery.review'))->assertRedirectToRoute('checkout.create');
+        $this->assertSame('QA', session('storefront.country_choice'));
+        $this->assertStringNotContainsString('25.32354', serialize(session()->all()));
+        $this->assertStringNotContainsString('55123456', serialize(session()->all()));
+
+        $this->post($route, $request + $this->marker())->assertOk()->assertCookie('store_market', 'AE');
+        $this->assertSame('AE', session('storefront.country_choice'));
+        $this->unchanged();
+    }
+
+    public function test_checkout_pin_lookup_is_local_private_and_cannot_switch_markets(): void
+    {
+        $url = route('checkout.delivery.location');
+        $pin = ['latitude' => '25.32354', 'longitude' => '55.38774'];
+        $this->choose('QA')->assertOk();
+        $this->postJson($url, $pin)->assertOk()->assertExactJson(['suggestion' => null]);
+        $this->assertSame('QA', session('storefront.country_choice'));
+        $this->choose('AE')->assertOk();
+        $revision = $this->marker()['cart_revision'];
+        $result = $this->postJson($url, $pin)->assertOk()
+            ->assertJsonPath('suggestion.city', 'الشارقة')
+            ->assertJsonPath('suggestion.address_lines.0', 'Sharjah')
+            ->assertJsonPath('suggestion.has_district', true)
+            ->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->assertStringContainsString('no-store', $result->headers->get('Cache-Control'));
+        $this->assertStringNotContainsString('25.32354', serialize(session()->all()));
+        $this->assertSame($revision, $this->marker()['cart_revision']);
+        $this->postJson($url.'?latitude=25.32354', $pin)->assertUnprocessable();
+        $this->postJson($url, $pin + ['address' => 'Test'])->assertUnprocessable();
+        $this->postJson($url, ['latitude' => ['25.32354'], 'longitude' => '55.38774'])->assertUnprocessable();
+        $this->unchanged();
+
+        $this->review('AE', 'AE', '501234567', $pin + ['city' => 'الشارقة', 'address' => 'Al Majaz'])->assertOk();
+        config(['storefront_country.checkout_preview' => false]);
+        $this->postJson($url, $pin)->assertNotFound();
+    }
+
     public function test_noscript_checkout_reviews_city_and_area_without_an_extra_district_field(): void
     {
         $page = $this->get('/checkout')->assertOk();
@@ -269,7 +320,7 @@ class DynamicMarketCheckoutTest extends TestCase
         $this->unchanged();
     }
 
-    public function test_both_delivery_posts_require_csrf_including_json_and_a_valid_token_can_review(): void
+    public function test_delivery_posts_require_csrf_including_json_and_a_valid_token_can_review(): void
     {
         $this->app->bind(PreventRequestForgery::class, fn ($app) => new class($app, $app->make('encrypter')) extends PreventRequestForgery {
             protected function runningUnitTests() { return false; }
@@ -278,6 +329,10 @@ class DynamicMarketCheckoutTest extends TestCase
         $this->postJson(route('checkout.delivery.country'),['country'=>'AE']+$marker)->assertStatus(419);
         $this->assertFalse(session()->has('storefront.delivery_confirmed'));
         $this->choose('AE',['_token'=>$token])->assertSuccessful();
+        $location = route('checkout.delivery.location');
+        $pin = ['latitude' => '25.32354', 'longitude' => '55.38774'];
+        $this->postJson($location, $pin)->assertStatus(419);
+        $this->postJson($location, $pin, ['X-CSRF-TOKEN' => $token])->assertOk();
         $this->review()->assertStatus(419)->assertSessionMissing('storefront.cart_city');
         $this->review('AE','QA','55123456',['_token'=>$token])->assertOk()->assertJsonPath('reviewed',true);
         $this->unchanged();

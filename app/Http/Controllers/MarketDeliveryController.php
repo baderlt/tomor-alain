@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\Storefront\DeliveryDetails;
 use App\Services\Storefront\MarketCheckout;
 use App\Services\Storefront\MarketPreview;
+use App\Services\Storefront\StoreCountryContext;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\ViewErrorBag;
@@ -13,19 +14,42 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class MarketDeliveryController
 {
-    public function country(Request $r, MarketCheckout $checkout, DeliveryDetails $validator): Response
+    public function location(Request $r, DeliveryDetails $delivery): Response
+    {
+        $headers = ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer', 'X-Robots-Tag' => 'noindex, nofollow'];
+        if (! MarketCheckout::enabled()) {
+            return response()->json([], 404, $headers);
+        }
+
+        $body = $r->json()->all();
+        if (! $r->isJson() || $r->getQueryString() !== null || $r->allFiles() !== []
+            || count($body) !== 2 || ! isset($body['latitude'], $body['longitude'])
+            || ! is_scalar($body['latitude']) || ! is_scalar($body['longitude'])) {
+            return response()->json([], 422, $headers);
+        }
+
+        $market = MarketPreview::current($r)['code'];
+        $suggestion = $market === null ? null : $delivery->addressSuggestion($body['latitude'], $body['longitude'], $market);
+
+        return response()->json(['suggestion' => $suggestion], 200, $headers);
+    }
+
+    public function resume(): Response
+    {
+        abort_unless(MarketCheckout::enabled(), 404);
+
+        return to_route('checkout.create')->header('Cache-Control', 'private, no-store')
+            ->header('Referrer-Policy', 'no-referrer');
+    }
+
+    public function country(Request $r, MarketCheckout $checkout): Response
     {
         $body = $r->isJson() ? $r->json()->all() : $r->request->all();
         $m = MarketPreview::current($r);
         $target = $body['country'] ?? null;
         abort_unless(is_string($target) && in_array($target, array_column($m['choices'],'code'),true), 409, __('store-market.cart_changed'));
         $draft = $checkout->displayDraft($body);
-        $pin = null;
-        if (isset($body['latitude']) || isset($body['longitude'])) {
-            $pin = $validator->suggestedLocation($body['latitude'] ?? null, $body['longitude'] ?? null);
-            abort_unless($target !== $m['code'] && ($pin['country'] ?? null) === $target
-                && in_array($body['confirm_change'] ?? null, [true, 1, '1'], true), 409, __('store-market.cart_changed'));
-        }
+        $pin = $r->attributes->get('verified_country_switch_pin');
         if ($target !== $m['code'] || ($r->session()->has('storefront.delivery_confirmed')
             && $target !== $r->session()->get('storefront.delivery_confirmed'))) {
             unset($draft['city'],$draft['latitude'],$draft['longitude'],$draft['location_country'],$draft['location_confirmed']);
@@ -40,7 +64,10 @@ final class MarketDeliveryController
             }
         }
         $checkout->select($r,$target);
-        return $this->respond($r,$checkout->data($r,$draft));
+        $response = $this->respond($r,$checkout->data($r,$draft));
+        $response->headers->setCookie(StoreCountryContext::preferenceCookie($r, $target));
+
+        return $response;
     }
 
     public function review(Request $r, MarketCheckout $checkout, DeliveryDetails $validator): Response

@@ -1,3 +1,5 @@
+import './storefront-activity';
+
 // Private same-origin simulator. Never contacts a payment provider or reads customer/payment credentials.
 for(const group of document.querySelectorAll('[data-payment-actions]')){
     const forms=[...group.querySelectorAll('form')];

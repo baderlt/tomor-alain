@@ -1,4 +1,5 @@
 import { trackMetaEvent, trackMetaProductPreview } from './meta-tracking';
+import { hideStorefrontProgress, showNavigationProgress } from './storefront-activity';
 
 const body = document.body;
 const header = document.querySelector('[data-store-header]');
@@ -34,9 +35,27 @@ const quickViewCache = new Map();
 
 // Market selection is explicit: background requests and query hints never change the session.
 const marketPickers = [...document.querySelectorAll('[data-market-picker]')];
+const checkoutDeliveryForm = document.querySelector('[data-delivery-review-form]');
 let marketSaving = false;
 const inMarketPreview = body.hasAttribute('data-market-code');
+const notifyMarketSwitch = () => {
+    try { localStorage.setItem('storefront-country-switch', String(Date.now())); } catch { /* Storage may be disabled. */ }
+};
+const checkoutUrl = checkoutDeliveryForm?.dataset.checkoutUrl;
+const deliveryPostPage = checkoutUrl && /\/checkout\/delivery\/(country|review)\/?$/.test(location.pathname);
+if (deliveryPostPage) {
+    history.replaceState(history.state, '', checkoutUrl);
+    if (checkoutDeliveryForm.hasAttribute('data-map-country-return')) notifyMarketSwitch();
+}
+const refreshCheckoutMarket = () => {
+    if (location.href === checkoutUrl) window.location.reload();
+    else window.location.replace(checkoutUrl);
+};
 const refreshMarketPage = () => {
+    if (checkoutUrl) {
+        refreshCheckoutMarket();
+        return;
+    }
     const destination = new URL(location.href);
     destination.searchParams.delete('country');
     for (const key of ['price_min', 'price_max', 'min_price', 'max_price', 'city', 'city_country']) destination.searchParams.delete(key);
@@ -74,9 +93,14 @@ if (inMarketPreview) {
             event.preventDefault(); event.stopImmediatePropagation(); showStaleCart();
         }
     }, true);
-    window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) {
+            if (checkoutUrl) refreshCheckoutMarket();
+            else location.reload();
+        }
+    });
     window.addEventListener('storage', (event) => {
-        if (event.key === 'storefront-country-switch') refreshMarketPage();
+        if (event.key === 'storefront-country-switch' && !marketSaving) refreshMarketPage();
     });
 }
 marketPickers.forEach((picker) => {
@@ -92,7 +116,7 @@ marketPickers.forEach((picker) => {
         marketSaving = true;
         const data = new FormData(form);
         data.set('country', button.value);
-        const checkout = document.querySelector('[data-delivery-review-form]');
+        const checkout = checkoutDeliveryForm;
         if (checkout && checkout.elements.delivery_country.value === button.value) {
             picker.open = false;
             marketSaving = false;
@@ -106,23 +130,38 @@ marketPickers.forEach((picker) => {
         const error = form.querySelector('[data-market-error]');
         error.hidden = true;
         form.setAttribute('aria-busy', 'true');
+        showNavigationProgress();
+        let navigating = false;
         try {
             const save = () => fetch(form.action, {
                 method: 'POST', headers: { Accept: 'application/json' }, credentials: 'same-origin', body: data,
             });
             let response = await save();
-            if (response.status === 409 && (await response.clone().json().catch(() => ({}))).code === 'delivery_country_confirmation_required') {
+            if (response.status === 409 && !data.has('confirm_change')
+                && (await response.clone().json().catch(() => ({}))).code === 'delivery_country_confirmation_required') {
                 if (!window.confirm(form.dataset.confirm)) return;
                 data.set('confirm_change', '1');
                 response = await save();
             }
             if (response.status === 409) {
                 const retry = await response.json().catch(() => ({}));
-                if (retry.code === 'market_cart_changed' && showStaleCart()) return;
+                if (retry.code === 'market_cart_changed') {
+                    if (checkoutUrl) {
+                        navigating = true;
+                        refreshCheckoutMarket();
+                        return;
+                    }
+                    if (showStaleCart()) return;
+                }
                 throw new Error(retry.message || form.dataset.error);
             }
             if (response.status !== 204) throw new Error('Selection not saved');
-            try { localStorage.setItem('storefront-country-switch', String(Date.now())); } catch { /* Storage may be disabled. */ }
+            navigating = true;
+            notifyMarketSwitch();
+            if (checkoutUrl) {
+                refreshCheckoutMarket();
+                return;
+            }
             const destination = new URL(window.location.href);
             destination.searchParams.delete('country');
             if (document.body.dataset.marketCode !== button.value) {
@@ -137,8 +176,11 @@ marketPickers.forEach((picker) => {
             error.hidden = false;
             button.focus();
         } finally {
-            marketSaving = false;
-            form.removeAttribute('aria-busy');
+            if (!navigating) {
+                hideStorefrontProgress();
+                marketSaving = false;
+                form.removeAttribute('aria-busy');
+            }
         }
     });
 });
@@ -723,8 +765,16 @@ document.querySelectorAll('[data-live-search]').forEach((wrapper) => {
     wrapper.append(panel);
 
     const hide = () => {
+        searchController?.abort();
+        searchController = null;
+        wrapper.removeAttribute('aria-busy');
         panel.hidden = true;
         panel.replaceChildren();
+    };
+
+    const dismissSuggestions = () => {
+        window.clearTimeout(suggestionTimer);
+        hide();
     };
 
     const render = (items) => {
@@ -778,36 +828,50 @@ document.querySelectorAll('[data-live-search]').forEach((wrapper) => {
         bindProductFallbackImages(panel);
     };
 
-    const fetchSuggestions = debounce(async () => {
+    let suggestionTimer;
+    const fetchSuggestions = async () => {
         const query = input.value.trim();
         if (query.length < 2) {
             hide();
             return;
         }
 
+        searchController?.abort();
+        const controller = new AbortController();
+        searchController = controller;
+        const loading = document.createElement('div');
+        loading.className = 'search-suggestion-empty search-suggestion-loading';
+        loading.setAttribute('role', 'status');
+        loading.textContent = body.dataset.searchLoading;
+        panel.replaceChildren(loading);
+        panel.hidden = false;
+        wrapper.setAttribute('aria-busy', 'true');
         try {
-            searchController?.abort();
-            searchController = new AbortController();
             const url = new URL(suggestionsUrl, window.location.origin);
             url.searchParams.set('q', query);
-            const response = await fetch(url, { signal: searchController.signal, ...(inMarketPreview ? { cache: 'no-store' } : {}), headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+            const response = await fetch(url, { signal: controller.signal, ...(inMarketPreview ? { cache: 'no-store' } : {}), headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
             if (!response.ok) throw new Error('Search failed.');
             if (!matchesPageMarket(response)) return;
             const payload = await response.json();
-            render(payload.items || []);
+            if (searchController === controller) render(payload.items || []);
         } catch (error) {
-            if (error.name === 'AbortError') return;
-            hide();
+            if (error.name !== 'AbortError' && searchController === controller) hide();
+        } finally {
+            if (searchController === controller) wrapper.removeAttribute('aria-busy');
         }
-    }, 260);
+    };
 
-    input.addEventListener('input', fetchSuggestions);
-    input.addEventListener('focus', fetchSuggestions);
+    const scheduleSuggestions = () => {
+        dismissSuggestions();
+        suggestionTimer = window.setTimeout(fetchSuggestions, 260);
+    };
+    input.addEventListener('input', scheduleSuggestions);
+    input.addEventListener('focus', scheduleSuggestions);
     document.addEventListener('click', (event) => {
-        if (!wrapper.contains(event.target)) hide();
+        if (!wrapper.contains(event.target)) dismissSuggestions();
     });
     input.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') hide();
+        if (event.key === 'Escape') dismissSuggestions();
     });
 });
 
@@ -892,6 +956,7 @@ const submitCartForm = async (form, submitter, confirmAfter = false, checkoutUrl
         if (form.closest('[data-product-quick-view-modal]')) closeQuickView(false);
         if (checkoutUrl) {
             navigating = true;
+            showNavigationProgress();
             window.location.assign(checkoutUrl);
             return;
         }
@@ -1409,6 +1474,7 @@ if (locationPicker) {
     const form = locationPicker.closest('form');
     const mapPanel = locationPicker.querySelector('[data-map-panel]');
     const mapCanvas = locationPicker.querySelector('[data-location-map-canvas]');
+    const mapLoading = locationPicker.querySelector('[data-map-loading]');
     const manualFields = document.querySelector('[data-manual-fields]');
     const manualInputs = [...(manualFields?.querySelectorAll('[data-manual-input]') || [])];
     const cityInput = manualInputs.find((input) => input.name === 'city');
@@ -1429,6 +1495,7 @@ if (locationPicker) {
     let localPlaces = null;
     let currentPin = null;
     let pendingCountry = null;
+    let locationAttempt = 0;
     let lastMapCity = '', lastMapAddress = '';
     function removeStreetTiles() {
         if (streetTiles) { streetTiles.off(); streetTiles.remove(); streetTiles = null; }
@@ -1445,6 +1512,11 @@ if (locationPicker) {
         : /[?&]q=-?\d/.test(addressInput?.value || ''));
     let reverseLookupTimer = null;
     let reverseLookupController = null;
+    let localityController = null;
+
+    if (marketMap && !manualMode && (!selectedOnMap || locationPicker.hasAttribute('data-map-country-pin'))) {
+        lastMapCity = cityInput?.value || '';
+    }
 
     const emirates = [
         { value: 'أبوظبي', latitude: 24.4539, longitude: 54.3773 },
@@ -1492,7 +1564,8 @@ if (locationPicker) {
         if (!countryDialog.open) pendingCountry = null;
     });
     countryDialog?.querySelector('[data-map-country-apply]').addEventListener('click', (event) => {
-        if (!pendingCountry) return;
+        if (!pendingCountry || marketSaving) return;
+        marketSaving = true;
         event.currentTarget.disabled = true;
         const { code, lat, lng } = pendingCountry;
         const change = document.createElement('form');
@@ -1509,6 +1582,7 @@ if (locationPicker) {
             change.append(input);
         }
         document.body.append(change);
+        showNavigationProgress();
         change.submit();
     });
 
@@ -1519,6 +1593,7 @@ if (locationPicker) {
     const setMode = (mode) => {
         manualMode = mode === 'manual';
         if (manualMode) {
+            locationAttempt++;
             currentPin = null;
             if (lookupButton) lookupButton.hidden = true;
             removeStreetTiles();
@@ -1526,6 +1601,7 @@ if (locationPicker) {
         if (marketMap && manualMode) {
             window.clearTimeout(reverseLookupTimer);
             reverseLookupController?.abort();
+            localityController?.abort();
             form.elements.latitude.value = form.elements.longitude.value = '';
             selectedOnMap = false;
             if (marker) { marker.remove(); marker = null; }
@@ -1597,7 +1673,56 @@ if (locationPicker) {
         }, 450);
     };
 
+    const lookupLocality = async (pin) => {
+        localityController?.abort();
+        const controller = new AbortController();
+        localityController = controller;
+        const timeout = window.setTimeout(() => controller.abort(), 3000);
+        if (status) status.textContent = locationPicker.dataset.localityLoading;
+
+        let suggestion = null;
+        try {
+            const response = await fetch(locationPicker.dataset.localityUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                signal: controller.signal,
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': form.elements._token.value,
+                },
+                body: JSON.stringify({ latitude: pin.lat, longitude: pin.lng }),
+            });
+            if (response.ok) ({ suggestion } = await response.json());
+        } catch {
+            // The pin is still usable with a manually entered address.
+        } finally {
+            window.clearTimeout(timeout);
+            if (localityController === controller) localityController = null;
+        }
+        if (currentPin !== pin || manualMode) return;
+
+        if (suggestion && cityInput && (!cityInput.value || cityInput.value === lastMapCity)) {
+            cityInput.value = suggestion.city;
+            lastMapCity = cityInput.value;
+            dispatchShippingChange();
+        }
+        if (addressInput && (!addressInput.value.trim() || addressInput.value === lastMapAddress)) {
+            addressInput.value = suggestion
+                ? [...suggestion.address_lines, `${locationPicker.dataset.addressPrefix}: ${pin.url}`].join('\n')
+                : '';
+            lastMapAddress = addressInput.value;
+            addressInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        if (status) {
+            status.textContent = !suggestion ? locationPicker.dataset.localityMissing
+                : suggestion.has_district ? locationPicker.dataset.successText : locationPicker.dataset.localityArea;
+        }
+    };
+
     const saveMapLocation = (latitude, longitude, zoom = false, restoring = false) => {
+        if (marketMap && marketSaving) return;
         const lat = Number(latitude).toFixed(6);
         const lng = Number(longitude).toFixed(6);
         const mapUrl = `https://www.google.com/maps?q=${lat},${lng}`;
@@ -1605,12 +1730,15 @@ if (locationPicker) {
         if (!restoring && detected && detected !== marketMap.code) {
             if (marker && currentPin) marker.setLatLng([currentPin.lat, currentPin.lng]);
             if (!deliveryCountries[detected]) {
+                pendingCountry = null;
+                if (countryDialog.open) countryDialog.close();
                 if (status) status.textContent = countryDialog.dataset.unavailable;
                 return;
             }
             pendingCountry = { code: detected, lat, lng };
             countryDialog.querySelector('[data-map-country-message]').textContent =
                 countryDialog.dataset.message.replace(':country', deliveryCountries[detected].name);
+            countryDialog.querySelector('[data-map-country-apply]').disabled = false;
             if (!countryDialog.open) countryDialog.showModal();
             if (status) status.textContent = currentPin ? locationPicker.dataset.successText : '';
             return;
@@ -1621,16 +1749,13 @@ if (locationPicker) {
             form.elements.latitude.value = lat;
             form.elements.longitude.value = lng;
         }
-        const suggestedCity = !marketMap || detected === marketMap.code ? nearestCity(Number(lat), Number(lng)) : '';
         if (cityInput && (!cityInput.value || cityInput.value === lastMapCity)) {
-            cityInput.value = suggestedCity;
+            cityInput.value = marketMap ? '' : nearestCity(Number(lat), Number(lng));
             lastMapCity = cityInput.value;
             cityInput.dispatchEvent(new Event('change', { bubbles: true }));
         }
         if (addressInput && (!addressInput.value.trim() || addressInput.value === lastMapAddress)) {
-            const cityLabel = cityInput?.selectedOptions?.[0]?.textContent || cityInput?.value;
-            const locality = marketMap && suggestedCity && cityInput?.value === suggestedCity ? `${cityLabel}\n` : '';
-            addressInput.value = `${locality}${locationPicker.dataset.addressPrefix}: ${mapUrl}`;
+            addressInput.value = `${locationPicker.dataset.addressPrefix}: ${mapUrl}`;
             lastMapAddress = addressInput.value;
             addressInput.dispatchEvent(new Event('input', { bubbles: true }));
         } else if (marketMap && currentPin && addressInput?.value.includes(currentPin.url)) {
@@ -1665,6 +1790,7 @@ if (locationPicker) {
         reverseLookupController?.abort();
         currentPin = { lat, lng, url: mapUrl };
         if (lookupButton) lookupButton.hidden = false;
+        if (marketMap) lookupLocality(currentPin);
     };
     // A pin, GPS grant or restored address is never permission to send exact coordinates to a geocoder.
     lookupButton?.addEventListener('click', () => {
@@ -1695,6 +1821,7 @@ if (locationPicker) {
 
     const initializeMap = async () => {
         if (!mapCanvas) return;
+        if (mapLoading) mapLoading.hidden = false;
         try {
             const [{ default: L }] = await Promise.all([
                 import('leaflet'),
@@ -1709,6 +1836,9 @@ if (locationPicker) {
                     Object.values(deliveryCountries).flatMap((country) => country.bounds)
                 ).pad(0.3) : [[21.5, 50.5], [27.5, 57.5]],
             });
+            if (marketMap) {
+                map.attributionControl.addAttribution('<a href="/checkout-address-data/index.html">Address data</a>: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, geoBoundaries, Wilayat, GeoNames');
+            }
             // The first view is local: the country, city dots and their labels came from this page.
             localPlaces = L.layerGroup().addTo(map);
             for (const coordinates of Object.values(boundaries)) {
@@ -1739,10 +1869,13 @@ if (locationPicker) {
             } else if (!marketMap && previousLocation) saveMapLocation(previousLocation[1], previousLocation[2], true);
         } catch {
             setMode('manual');
+        } finally {
+            if (mapLoading) mapLoading.hidden = true;
         }
     };
 
     currentLocationButton?.addEventListener('click', () => {
+        if (marketMap && marketSaving) return;
         if (!navigator.geolocation) {
             if (status) status.textContent = locationPicker.dataset.errorText;
             return;
@@ -1752,11 +1885,17 @@ if (locationPicker) {
         locationPicker.setAttribute('aria-busy', 'true');
         if (status) status.textContent = locationPicker.dataset.locatingText;
 
+        const previousPin = currentPin;
+        const attempt = locationAttempt;
         navigator.geolocation.getCurrentPosition(({ coords }) => {
-            if (!marketMap || !manualMode) saveMapLocation(coords.latitude, coords.longitude, true);
+            if (!marketMap || (!manualMode && attempt === locationAttempt && currentPin === previousPin && !pendingCountry)) {
+                saveMapLocation(coords.latitude, coords.longitude, true);
+            }
             finishLocationRequest();
         }, () => {
-            if (status) status.textContent = locationPicker.dataset.errorText;
+            if (status && (!marketMap || (!manualMode && attempt === locationAttempt && currentPin === previousPin && !pendingCountry))) {
+                status.textContent = locationPicker.dataset.errorText;
+            }
             finishLocationRequest();
         }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     });
@@ -1764,10 +1903,10 @@ if (locationPicker) {
     manualModeButton?.addEventListener('click', () => setMode('manual'));
     mapModeButton?.addEventListener('click', () => setMode('map'));
     form?.addEventListener('submit', (event) => {
-        if (!manualMode && !selectedOnMap) {
+        if (!manualMode && (!selectedOnMap || localityController)) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            if (status) status.textContent = locationPicker.dataset.selectText;
+            if (status) status.textContent = localityController ? locationPicker.dataset.localityLoading : locationPicker.dataset.selectText;
             locationPicker.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
     }, { capture: true });

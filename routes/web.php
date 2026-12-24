@@ -63,6 +63,8 @@ Route::prefix('/checkout/market/payment/{attempt}')->whereUuid('attempt')->name(
 Route::post('/checkout/market/order', \App\Http\Controllers\MarketOrderController::class)->middleware(PrepareStoreMarketPreview::class)->name('checkout.market.order');
 Route::post('/checkout/delivery/country', [MarketDeliveryController::class, 'country'])->middleware([PrepareStoreMarketPreview::class, GuardDeliveryPreview::class])->name('checkout.delivery.country');
 Route::post('/checkout/delivery/review', [MarketDeliveryController::class, 'review'])->middleware([PrepareStoreMarketPreview::class, GuardDeliveryPreview::class])->name('checkout.delivery.review');
+Route::get('/checkout/delivery/{step}', [MarketDeliveryController::class, 'resume'])->whereIn('step', ['country', 'review']);
+Route::post('/checkout/delivery/location', [MarketDeliveryController::class, 'location'])->middleware('throttle:60,1,checkout-location:')->name('checkout.delivery.location');
 Route::get('/checkout', [CheckoutController::class, 'create'])->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class])->name('checkout.create');
 Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('throttle:checkout')->middleware([PrepareStoreMarketPreview::class, GuardMarketPurchase::class, RequireReviewedDelivery::class])->name('checkout.store');
 Route::get('/order/success/{token}', [CheckoutController::class, 'success'])->name('order.success');

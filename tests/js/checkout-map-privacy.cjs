@@ -13,7 +13,7 @@ const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
             await ctx.route('**/*', route => {
                 const q=route.request(), u=new URL(q.url());
                 if(u.origin===base) {
-                    if(q.method()!=='GET' && !/^\/(cart\/phase12-dates|storefront\/country|checkout\/delivery\/(country|review))$/.test(u.pathname))
+                    if(q.method()!=='GET' && !/^\/(cart\/phase12-dates|storefront\/country|checkout\/delivery\/(country|review|location))$/.test(u.pathname))
                         return route.abort();
                     return route.continue();
                 }
@@ -29,6 +29,10 @@ const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
             return {ctx,page,calls};
         };
         const {ctx,page,calls}=await prepare({permissions:['geolocation'], geolocation:{latitude:25.2048,longitude:55.2708}});
+        const lookup = () => page.waitForResponse(r => new URL(r.url()).pathname === '/checkout/delivery/location' && r.ok());
+        const useGps = () => page.locator('[data-use-current-location]').click();
+        const city = page.locator('#checkout-order-form [name=city]');
+        const address = page.locator('#checkout-order-form [name=address]');
         await page.goto(base+'/products/phase12-dates?country=OM');
         await page.locator('[data-market-picker] summary:visible').first().click();
         await Promise.all([page.waitForNavigation(),page.locator('[data-market-picker] button[value="OM"]:visible').first().click()]);
@@ -54,7 +58,8 @@ const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
         assert.equal(JSON.parse(await page.locator('[data-location-picker]').getAttribute('data-map-config')).code,'OM');
         assert.equal(await page.locator('[data-map-streets], [data-map-resolve], [data-map-private]').count(),0);
         assert(await page.locator('[data-use-current-location]').isVisible());
-        await tapCenter();
+        await Promise.all([lookup(), tapCenter()]);
+        await page.waitForFunction(() => /(?:مسقط|Muscat)/.test(document.querySelector('textarea[name="address"]').value));
         assert.match(await page.locator('textarea[name="address"]').inputValue(), /(?:مسقط|Muscat)[\s\S]*google\.com\/maps\?q=/);
         assert(calls.tiles>0,'the overview is visible on load');
         assert.equal(calls.detailed,0,'the overview does not load detailed tiles');
@@ -63,7 +68,7 @@ const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
         assert.equal(await page.locator('input[name="area"]:visible').count(),0);
         assert.equal(await page.locator('textarea[name="address"]:visible').count(),1);
         assert.equal(await page.locator('[name="latitude"]').inputValue(),'');
-        console.log('PASS: map tap fills location and editable address without requesting geocoding or detailed tiles.');
+        console.log('PASS: map tap fills location and editable address without external geocoding or detailed tiles.');
         const nojs=await prepare({javaScriptEnabled:false,storageState:await ctx.storageState()});
         const n=nojs.page;
         await n.goto(base+'/checkout');
@@ -99,6 +104,7 @@ const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
         assert.equal(await page.locator('body').getAttribute('data-market-code'),'AE');
         assert.match(await page.locator('.checkout-submit-bar').innerText(),/AED/);
         assert(Math.abs(Number(await page.locator('[name="latitude"]').inputValue())-24.94)<0.1);
+        await page.waitForFunction(() => document.querySelector('#checkout-order-form [name=city]').value === 'دبي');
         await page.goto(base+'/checkout');
         await page.locator('[data-market-picker] summary:visible').first().click();
         await Promise.all([page.waitForNavigation(),page.locator('[data-market-picker] button[value="QA"]:visible').first().click()]);
@@ -118,8 +124,97 @@ const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
         assert.equal(await page.locator('#checkout-order-form [name=phone]').inputValue(),'55123456');
         assert.equal(await page.locator('#checkout-order-form [name=contact_country]').inputValue(),'QA');
         assert.equal(await page.locator('#checkout-order-form [name=latitude]').inputValue(),'25.204800');
+        await ctx.setGeolocation({latitude:25.32354,longitude:55.38774});
+        await Promise.all([lookup(), useGps()]);
+        await page.waitForFunction(() => document.querySelector('#checkout-order-form [name=city]').value === 'الشارقة');
+        assert.match(await address.inputValue(), /(?:المجاز|Al Majaz)[\s\S]*google\.com\/maps\?q=25\.323540,55\.387740/);
+
+        // Updating the pin must keep a manually edited address.
+        await address.fill('Fixture building, Al Majaz');
+        await ctx.setGeolocation({latitude:25.322,longitude:55.48});
+        await Promise.all([lookup(), useGps()]);
+        await page.waitForFunction(() => document.querySelector('#checkout-order-form [name=city]').value === 'الشارقة');
+        assert.equal(await address.inputValue(), 'Fixture building, Al Majaz');
+
+        await ctx.setGeolocation({latitude:25.44,longitude:53.65});
+        await Promise.all([lookup(), useGps()]);
+        await page.getByText(/تم حفظ النقطة|Your pin is saved/).waitFor();
+        assert.equal(await city.inputValue(), '');
+        assert.equal(await address.inputValue(), 'Fixture building, Al Majaz');
+
+        page.on('dialog', dialog => dialog.accept());
+        for (const example of [
+            { code:'QA', pin:{latitude:25.17151,longitude:51.60337}, city:/الوكرة|Al Wakrah/ },
+            { code:'OM', pin:{latitude:23.60136,longitude:58.43111}, city:/مسقط|Muscat/, area:/الخوير|Al Khuwayr/i },
+        ]) {
+            await page.locator('[data-market-picker] summary:visible').first().click();
+            await Promise.all([page.waitForNavigation(),page.locator(`[data-market-picker] button[value="${example.code}"]:visible`).first().click()]);
+            await page.goto(base+'/checkout');
+            await ctx.setGeolocation(example.pin);
+            await Promise.all([lookup(), useGps()]);
+            await page.waitForFunction(() => Boolean(document.querySelector('#checkout-order-form [name=city]').value));
+            assert.match(await city.inputValue(), example.city);
+            if (example.area) assert.match(await address.inputValue(), example.area);
+        }
+
+        const chooseFromHeader = async (code) => {
+            const picker = page.locator('[data-market-picker]:visible').first();
+            await picker.locator('summary').click();
+            const [navigation] = await Promise.all([page.waitForNavigation(), picker.locator(`button[value="${code}"]`).click()]);
+            assert(navigation.ok());
+            assert.equal(new URL(page.url()).pathname, '/checkout');
+            assert.equal(await page.locator('body').getAttribute('data-market-code'), code);
+        };
+        const acceptForeignPin = async (code, currency) => {
+            await dialog.waitFor({state:'visible'});
+            const [response] = await Promise.all([page.waitForNavigation(), dialog.locator('[data-map-country-apply]').click()]);
+            assert(response.ok());
+            await page.waitForURL(base+'/checkout');
+            assert.equal(await page.locator('body').getAttribute('data-market-code'), code);
+            assert.match(await page.locator('.checkout-submit-bar').innerText(), new RegExp(currency));
+        };
+        await chooseFromHeader('AE');
+        await ctx.setGeolocation({latitude:25.32354,longitude:55.38774});
+        await Promise.all([lookup(), useGps()]);
+        await page.waitForFunction(() => document.querySelector('#checkout-order-form [name=city]').value === 'الشارقة');
+        await page.locator('[data-use-manual-address]').click();
+        assert.equal(await page.locator('[name=latitude]').inputValue(), '');
+        await chooseFromHeader('QA');
+        await useGps();
+        await acceptForeignPin('AE', 'AED');
+        await ctx.setGeolocation({latitude:25.17151,longitude:51.60337});
+        await useGps();
+        await acceptForeignPin('QA', 'QAR');
+        const reloadedAfterMap = await page.reload();
+        assert(reloadedAfterMap.ok());
+        assert.equal(reloadedAfterMap.request().method(), 'GET');
+        assert.equal(await page.locator('body').getAttribute('data-market-code'), 'QA');
+        await chooseFromHeader('AE');
+        const refreshed = await page.reload();
+        assert(refreshed.ok());
+        assert.equal(await page.locator('body').getAttribute('data-market-code'), 'AE');
+        const recovered = await page.goto(base+'/checkout/delivery/country');
+        assert(recovered.ok());
+        assert.equal(new URL(page.url()).pathname, '/checkout');
+
+        // Another request can change the session while this checkout still shows AE.
+        const staleMarker = await page.locator('#checkout-order-form').evaluate(form => ({
+            _token: form.elements._token.value, storefront_market: form.elements.storefront_market.value,
+            cart_revision: form.elements.cart_revision.value,
+        }));
+        const otherSwitch = await ctx.request.post(base+'/storefront/country', {
+            form: {...staleMarker, country:'QA', confirm_change:'1'}, headers:{Accept:'application/json'},
+        });
+        assert.equal(otherSwitch.status(), 204);
+        assert.equal(await page.locator('body').getAttribute('data-market-code'), 'AE');
+        await useGps();
+        await acceptForeignPin('QA', 'QAR');
+        await page.locator('[data-delivery-country-conflict]').waitFor();
+        assert.equal(await page.locator('[name=latitude]').inputValue(), '');
+        await chooseFromHeader('AE');
+        console.log('PASS: repeated UAE/Qatar switches, location cleared, stale map POST recovered to checkout, and dropdown still works.');
         assert.equal(calls.reverse,0);
         assert.equal(calls.detailed,0);
-        console.log('PASS: Oman → UAE via map, Qatar → UAE via GPS, cancel/confirm, server recalculation, pin retained, and manual address.');
+        console.log('PASS: country-change confirmation, Sharjah GPS with district, Qatar and Oman GPS, unknown location fallback, and manual address preservation.');
     } finally { await browser.close(); }
 })().catch(e=>{console.error(e.stack); process.exitCode=1;});

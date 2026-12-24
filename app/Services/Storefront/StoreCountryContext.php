@@ -4,10 +4,16 @@ namespace App\Services\Storefront;
 
 use App\Models\Country;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Cookie;
 
 final class StoreCountryContext
 {
     public const SESSION_KEY = 'storefront.country_choice';
+
+    public static function preferenceCookie(Request $request, string $code): Cookie
+    {
+        return cookie('store_market', $code, 60 * 24 * 365, '/', null, $request->isSecure(), true, false, 'lax');
+    }
 
     public function __construct(
         private readonly TrustedCountryHint $ip,

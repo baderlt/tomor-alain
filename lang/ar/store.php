@@ -68,6 +68,9 @@ return [
     'quick_view' => 'عرض سريع',
     'view_full_details' => 'عرض صفحة المنتج كاملة',
     'loading_product' => 'جارٍ تحميل المنتج…',
+    'loading_page' => 'جارٍ تحميل الصفحة…',
+    'loading_map' => 'جارٍ تحميل الخريطة…',
+    'loading_search' => 'جارٍ البحث…',
     'unable_load_product' => 'تعذر تحميل تفاصيل المنتج.',
     'product_images' => 'صور المنتج',
     'payment_methods' => [

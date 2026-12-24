@@ -15,7 +15,11 @@ async function verifyMarket(browser, { country, method, phone, corrected, normal
             if (request.method() === 'GET') return route.continue();
             if (url.pathname === '/checkout/market/order' || url.pathname === '/checkout') {
                 orderRequests++;
-                return route.fulfill({ status: 200, body: 'Order request intercepted' });
+                return new Promise(resolve => setTimeout(resolve, 900)).then(() =>
+                    route.fulfill({ status: 200, body: 'Order request intercepted' }));
+            }
+            if (url.pathname === '/checkout/delivery/review') {
+                return new Promise(resolve => setTimeout(resolve, 330)).then(() => route.continue());
             }
             if (/^\/(cart\/phase12-dates|storefront\/country|checkout\/delivery\/(country|review))$/.test(url.pathname)) {
                 return route.continue();
@@ -24,7 +28,40 @@ async function verifyMarket(browser, { country, method, phone, corrected, normal
         });
         const page = await context.newPage();
         page.setDefaultTimeout(10000);
+        const loading = page.locator('.storefront-progress-cover');
         await page.goto(base + '/products/phase12-dates');
+        if (country === 'AE') {
+            await page.locator('#storefront-intro').waitFor({state:'hidden'});
+            await page.route(base+'/products', async route => {
+                await new Promise(resolve => setTimeout(resolve, 1400));
+                await route.continue();
+            }, {times:1});
+            await page.locator('[data-market-picker] summary:visible').first().waitFor();
+            await page.evaluate(() => {
+                const link = document.createElement('a');
+                link.href = '/products';
+                link.textContent = 'Open catalog';
+                document.querySelector('main').prepend(link);
+            });
+            const navigationObserved = page.waitForNavigation();
+            const progressObserved = page.evaluate(() => new Promise(resolve => {
+                const track = document.querySelector('[data-storefront-progress] > .storefront-progress-track');
+                const observer = new MutationObserver(() => {
+                    if (!track.hidden) {
+                        observer.disconnect();
+                        resolve(true);
+                    }
+                });
+                observer.observe(track, {attributes:true,attributeFilter:['hidden']});
+                document.querySelector('a[href="/products"]').click();
+                window.setTimeout(() => resolve(false), 950);
+            }));
+            const [navigation, progressShown] = await Promise.all([navigationObserved, progressObserved]);
+            assert(progressShown);
+            assert(navigation.ok());
+            await page.locator('[data-storefront-progress] > .storefront-progress-track').waitFor({state:'hidden'});
+            await page.goto(base + '/products/phase12-dates');
+        }
         await page.locator('[data-market-picker] summary:visible').first().click();
         await Promise.all([page.waitForNavigation(), page.locator(`[data-market-picker] button[value="${country}"]:visible`).first().click()]);
         await page.goto(base + '/products/phase12-dates');
@@ -46,9 +83,10 @@ async function verifyMarket(browser, { country, method, phone, corrected, normal
         const submit = page.locator('button[form="checkout-order-form"][type="submit"]');
         const review = () => page.waitForResponse(response => new URL(response.url()).pathname === '/checkout/delivery/review');
         await field.fill('123');
-        const [invalid] = await Promise.all([review(), submit.click()]);
+        const [invalid] = await Promise.all([review(), submit.click(), loading.waitFor({state:'visible'})]);
         assert.equal(invalid.status(), 422);
         await page.locator('[data-delivery-error]').waitFor({ state: 'visible' });
+        await loading.waitFor({state:'hidden'});
         assert.equal(await dialog.isVisible(), false);
         assert.equal(orderRequests, 0);
 
@@ -56,6 +94,7 @@ async function verifyMarket(browser, { country, method, phone, corrected, normal
         const [first] = await Promise.all([review(), submit.click()]);
         assert.equal(first.status(), 200);
         await dialog.waitFor({ state: 'visible' });
+        await loading.waitFor({state:'hidden'});
         assert.equal(await number.innerText(), (await first.json()).normalized_phone);
         assert.equal(await number.getAttribute('dir'), 'ltr');
         await dialog.locator('[data-phone-review-edit]').click();
@@ -77,7 +116,18 @@ async function verifyMarket(browser, { country, method, phone, corrected, normal
         assert.equal(await number.innerText(), normalized);
         const [order] = await Promise.all([
             page.waitForRequest(request => new URL(request.url()).pathname === '/checkout/market/order' && request.method() === 'POST'),
-            dialog.locator('[data-phone-review-confirm]').click(),
+            page.evaluate(() => new Promise((resolve, reject) => {
+                const cover = document.querySelector('.storefront-progress-cover');
+                const observer = new MutationObserver(() => {
+                    if (!cover.hidden) {
+                        observer.disconnect();
+                        resolve();
+                    }
+                });
+                observer.observe(cover, {attributes:true,attributeFilter:['hidden']});
+                document.querySelector('[data-phone-review-confirm]').click();
+                window.setTimeout(() => reject(new Error('No checkout overlay before order navigation')), 750);
+            })),
         ]);
         await page.waitForURL(base + '/checkout/market/order');
         assert.equal(orderRequests, 1);

@@ -67,6 +67,13 @@ final class StartMarketSession extends StartSession
 
     private function unavailable($request, bool $busy = false): Response
     {
+        if ($busy && ! $request->expectsJson() && ! $request->isJson()
+            && $request->routeIs('checkout.delivery.country')) {
+            return to_route('checkout.create', status: 303)
+                ->header('Cache-Control', 'private, no-store')
+                ->header('Referrer-Policy', 'no-referrer');
+        }
+
         $status = $busy ? 409 : 503;
         $message = __($busy ? 'store-market.cart_busy' : 'store-market.cart_temporarily_unavailable');
         $response = $request->expectsJson()

@@ -1,6 +1,7 @@
+import { hideStorefrontProgress, showOrderProgress } from './storefront-activity';
+
 const form = document.querySelector('[data-delivery-review-form]');
 if (form) {
-    if (form.dataset.checkoutUrl) history.replaceState(null, '', form.dataset.checkoutUrl);
     const root = form.closest('[data-delivery-root]');
     const prefix = form.elements.contact_country;
     const submit = document.querySelector('button[form="checkout-order-form"]');
@@ -51,6 +52,7 @@ if (form) {
         event.preventDefault();
         if (submit.disabled) return;
         submit.disabled = true;
+        showOrderProgress();
         notice.hidden = true;
         const original = submit.innerHTML;
         submit.textContent = submit.dataset.loadingLabel;
@@ -91,6 +93,7 @@ if (form) {
                 throw new Error(form.dataset.unavailable);
             }
             // Confirm the exact number already validated and bound to this order review.
+            hideStorefrontProgress();
             if (!await confirmPhone(result.normalized_phone)) {
                 editingPhone = true;
                 return;
@@ -107,6 +110,7 @@ if (form) {
                 finalForm.append(input);
             }
             document.body.append(finalForm);
+            showOrderProgress();
             finalForm.submit();
             submittingOrder = true;
         } catch (error) {
@@ -115,6 +119,7 @@ if (form) {
             notice.scrollIntoView({ block: 'center' });
         } finally {
             if (!submittingOrder) {
+                hideStorefrontProgress();
                 submit.disabled = false;
                 submit.innerHTML = original;
                 if (editingPhone) form.elements.phone.focus();

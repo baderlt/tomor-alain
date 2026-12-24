@@ -9,6 +9,45 @@ use Tests\TestCase;
 
 final class DeliveryDetailsTest extends TestCase
 {
+    public function test_address_suggestion_resolves_emirate_and_neighborhood_without_city_center_proximity(): void
+    {
+        $details = new DeliveryDetails;
+        app()->setLocale('ar');
+        $this->assertSame([
+            'city' => 'الشارقة',
+            'address_lines' => ['الشارقة', 'المجاز'],
+            'has_district' => true,
+        ], $details->addressSuggestion('25.32354', '55.38774', 'AE'));
+
+        $this->assertNull($details->suggestedLocation('24.94', '55.26')['city']);
+        $this->assertSame([
+            'city' => 'دبي',
+            'address_lines' => ['دبي'],
+            'has_district' => false,
+        ], $details->addressSuggestion('24.94', '55.26', 'AE'));
+        $this->assertSame('العين', $details->addressSuggestion('24.2075', '55.7447', 'AE')['city']);
+        $this->assertSame('الشارقة', $details->addressSuggestion('25.322', '55.48', 'AE')['city']);
+    }
+
+    public function test_address_suggestion_keeps_uae_select_keys_and_suggests_districts_only_when_supported(): void
+    {
+        $details = new DeliveryDetails;
+        app()->setLocale('fr');
+        $this->assertSame('الشارقة', $details->addressSuggestion('25.32354', '55.38774', 'AE')['city']);
+        $this->assertSame('Charjah', $details->addressSuggestion('25.32354', '55.38774', 'AE')['address_lines'][0]);
+
+        app()->setLocale('en');
+        $this->assertSame('Al Wakrah', $details->addressSuggestion('25.17151', '51.60337', 'QA')['city']);
+        $muscat = $details->addressSuggestion('23.60136', '58.43111', 'OM');
+        $this->assertSame('Muscat', $muscat['city']);
+        $this->assertTrue($muscat['has_district']);
+        $this->assertCount(3, $muscat['address_lines']);
+        $this->assertNull($details->addressSuggestion('25.32354', '55.38774', 'QA'));
+        $this->assertNull($details->addressSuggestion('24.94', ['55.26'], 'AE'));
+        $this->assertNull($details->addressSuggestion('90.00000001', '180', 'AE'));
+        $this->assertNull($details->addressSuggestion('25.44', '53.65', 'AE'));
+    }
+
     // No persistence, HTTP requests, customer data, live phone calls or geocoding.
     private function data(array $overrides = [], string $deliveryCountry = 'AE'): array
     {

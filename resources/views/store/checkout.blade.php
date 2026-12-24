@@ -71,7 +71,8 @@
     <form class="checkout-form" id="checkout-order-form" method="POST" action="{{ route('checkout.delivery.review') }}"
         data-delivery-review-form data-confirm-url="{{ route('checkout.delivery.country') }}"
         data-order-url="{{ route($marketOrderPreview ? 'checkout.market.order' : 'checkout.store') }}"
-        @if($hasDeliveryPin && request()->routeIs('checkout.delivery.country')) data-checkout-url="{{ route('checkout.create') }}" @endif
+        data-checkout-url="{{ route('checkout.create') }}"
+        @if($hasDeliveryPin && request()->routeIs('checkout.delivery.country')) data-map-country-return @endif
         data-confirm-point="{{ __('store-delivery.confirm_point') }}" data-unavailable="{{ __('store.payment_unavailable') }}"
         data-changed="{{ __('store-market.cart_changed') }}" data-confirmed="{{ (int) $deliveryConfirmed }}">
         @csrf @include('partials.market-cart-marker')
@@ -88,11 +89,21 @@
     @endif
         <span class="section-kicker">{{ __('store.secure_order') }}</span>
         <h1>{{ __('store.checkout') }}</h1>
+        @if($deliveryCheckout && session('delivery_country_conflict'))
+            <div class="checkout-payment-notice" role="alert" data-delivery-country-conflict>{{ __('store-market.cart_changed') }}</div>
+        @endif
         @if(!$deliveryCheckout && session('tabby_checkout_message'))
             <div class="checkout-payment-notice" role="alert">{{ session('tabby_checkout_message') }}</div>
         @endif
         <div class="form-grid">
-            <div class="checkout-location-picker full" data-location-picker @if($deliveryCheckout) data-map-config="{{ json_encode($country) }}" @endif data-initial-mode="{{ $manualAddressMode ? 'manual' : 'map' }}" data-locating-text="{{ __('store.location_loading') }}" data-success-text="{{ __('store.location_selected') }}" data-error-text="{{ __('store.location_error') }}" data-select-text="{{ __('store.select_map_location') }}" data-address-prefix="{{ __('store.map_location') }}">
+            <div class="checkout-location-picker full" data-location-picker
+                @if($deliveryCheckout)
+                    data-map-config="{{ json_encode($country) }}" data-locality-url="{{ route('checkout.delivery.location', [], false) }}"
+                    data-locality-loading="{{ __('store-delivery.locality_loading') }}" data-locality-missing="{{ __('store-delivery.locality_missing') }}"
+                    data-locality-area="{{ __('store-delivery.locality_area') }}"
+                    @if($hasDeliveryPin && request()->routeIs('checkout.delivery.country')) data-map-country-pin @endif
+                @endif
+                data-initial-mode="{{ $manualAddressMode ? 'manual' : 'map' }}" data-locating-text="{{ __('store.location_loading') }}" data-success-text="{{ __('store.location_selected') }}" data-error-text="{{ __('store.location_error') }}" data-select-text="{{ __('store.select_map_location') }}" data-address-prefix="{{ __('store.map_location') }}">
                 <div class="checkout-location-heading"><strong>{{ __('store.delivery_location') }}</strong>@unless($deliveryCheckout)<small>{{ __('store.delivery_location_hint') }}</small>@endunless</div>
                 <div class="checkout-map-panel" data-map-panel data-tiles-failure="{{ __('store-delivery.tiles_fail') }}" @if($manualAddressMode) hidden @endif>
                     @if($deliveryCheckout)
@@ -111,7 +122,10 @@
                         <script type="application/json" data-delivery-boundaries>{!! json_encode(\App\Services\Storefront\DeliveryDetails::boundaries(), JSON_HEX_TAG) !!}</script>
                         <button class="location-picker-button location-picker-primary" type="button" data-use-current-location><x-store-icon name="map-pin" size="19"/> {{ __('store.use_current_location') }}</button>
                     @endif
-                    <div class="checkout-location-map" data-location-map-canvas aria-label="{{ __('store.delivery_location') }}"></div>
+                    <div class="checkout-map-frame">
+                        <div class="checkout-location-map" data-location-map-canvas aria-label="{{ __('store.delivery_location') }}"></div>
+                        <div class="checkout-map-loading" data-map-loading role="status" hidden>{{ __('store.loading_map') }}</div>
+                    </div>
                     <small class="map-selection-hint">{{ __('store.map_selection_hint') }}</small>
                     @unless($deliveryCheckout)
                     <button class="location-mode-button" type="button" data-map-streets data-privacy="{{ __('store-delivery.tiles_notice') }}">{{ __('store-delivery.street') }}</button>

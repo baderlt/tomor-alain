@@ -16,7 +16,7 @@
     @endif
     <div class="payment-failed-actions">
         @if($order->payment_method === 'myfatoorah' || $order->payment_status === 'pending')
-            <form method="POST" action="{{ $order->payment_method === 'myfatoorah' ? route('payments.myfatoorah.retry', $order->public_token) : route('payments.bnpl.retry', [$order->payment_method, $order->public_token]) }}">
+            <form method="POST" data-payment-transition action="{{ $order->payment_method === 'myfatoorah' ? route('payments.myfatoorah.retry', $order->public_token) : route('payments.bnpl.retry', [$order->payment_method, $order->public_token]) }}">
                 @csrf
                 <button class="btn" type="submit">{{ __('store.retry_payment') }}</button>
             </form>

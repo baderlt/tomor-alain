@@ -68,6 +68,9 @@ return [
     'quick_view' => 'Aperçu rapide',
     'view_full_details' => 'Voir la fiche produit complète',
     'loading_product' => 'Chargement du produit…',
+    'loading_page' => 'Chargement de la page…',
+    'loading_map' => 'Chargement de la carte…',
+    'loading_search' => 'Recherche en cours…',
     'unable_load_product' => 'Impossible de charger les détails du produit.',
     'product_images' => 'Images du produit',
     'payment_methods' => [

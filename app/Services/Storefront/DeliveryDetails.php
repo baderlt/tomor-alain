@@ -118,6 +118,10 @@ final class DeliveryDetails
             $knownMismatch = $city !== null && isset($suggested['city'])
                 && in_array(Str::lower($city), array_map(Str::lower(...), $countries[$deliveryCountry]['regions']), true)
                 && Str::lower($city) !== Str::lower($suggested['city']);
+            if ($knownMismatch && ! $confirmed) {
+                $mappedCity = $this->addressSuggestion($lat, $lon, $deliveryCountry)['city'] ?? '';
+                $knownMismatch = Str::lower($city) !== Str::lower($mappedCity);
+            }
             if (($uncertainMarket || $hintMismatch || $knownMismatch) && ! $confirmed) {
                 $errors['location_confirmed'] = __('store-delivery.confirm_point');
             }
@@ -140,6 +144,108 @@ final class DeliveryDetails
         return $lat === null || $lng === null ? null : $this->pinLocation(self::countries(), (float) $lat, (float) $lng);
     }
 
+    /** Local lookup only. The customer can review or edit the suggestion before checkout. */
+    public function addressSuggestion(mixed $latitude, mixed $longitude, string $market): ?array
+    {
+        $lat = $this->coordinate($latitude, 90);
+        $lon = $this->coordinate($longitude, 180);
+        if ($lat === null || $lon === null || ! isset(self::NATIONAL[$market])) {
+            return null;
+        }
+
+        $lat = (float) $lat;
+        $lon = (float) $lon;
+        $pin = $this->pinLocation(self::countries(), $lat, $lon);
+        if (($pin['country'] ?? null) !== $market) {
+            return null;
+        }
+
+        $regions = $this->readLocationData('regions', $market);
+        $region = $this->regionAt($regions, $lat, $lon);
+        if ($region === null) {
+            return null;
+        }
+
+        [$english, $arabic] = $region;
+        // Al Ain is a separate store delivery option within the emirate of Abu Dhabi.
+        $near = $pin['city'];
+        $city = match ($market) {
+            'AE' => $english === 'Abu Dhabi' && $this->inAlAin($lat, $lon) ? 'Al Ain' : $english,
+            'QA' => $english === 'Al Daayen' && $near === 'Lusail' ? 'Lusail' : $english,
+            'OM' => $near ?? $english,
+        };
+        $locale = app()->getLocale();
+        $regionLabel = $this->localityLabel($english, $arabic, $locale);
+        $cityLabel = $city === $english ? $regionLabel : $this->localityLabel($city, null, $locale);
+        $district = $this->neighborhoodAt($market, $regions, $english, $lat, $lon, $locale);
+
+        return [
+            'city' => $market === 'AE' ? $this->localityLabel($city, null, 'ar') : $cityLabel,
+            'address_lines' => array_values(array_unique(array_filter([$cityLabel, $regionLabel, $district]))),
+            'has_district' => $district !== null,
+        ];
+    }
+
+    private function readLocationData(string $layer, string $market): array
+    {
+        return json_decode(file_get_contents(public_path("checkout-address-data/delivery-{$layer}-{$market}.json")), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function inAlAin(float $lat, float $lon): bool
+    {
+        [$west, $south, $east, $north, $polygons] = json_decode(
+            file_get_contents(public_path('checkout-address-data/delivery-region-al-ain.json')), true, flags: JSON_THROW_ON_ERROR,
+        );
+
+        return $lon >= $west && $lon <= $east && $lat >= $south && $lat <= $north && $this->insidePolygons($polygons, $lat, $lon);
+    }
+
+    private function localityLabel(string $english, ?string $arabic, string $locale): string
+    {
+        $key = 'store-delivery.cities.'.$english;
+        $translated = __($key, [], $locale);
+
+        return $translated !== $key ? $translated : ($locale === 'ar' ? $arabic ?? $english : $english);
+    }
+
+    private function regionAt(array $regions, float $lat, float $lon): ?array
+    {
+        $match = null;
+        foreach ($regions as [$english, $arabic, [$west, $south, $east, $north], $polygons]) {
+            if ($lon < $west || $lon > $east || $lat < $south || $lat > $north || ! $this->insidePolygons($polygons, $lat, $lon)) {
+                continue;
+            }
+            if ($match !== null) {
+                return null;
+            }
+            $match = [$english, $arabic];
+        }
+
+        return $match;
+    }
+
+    private function neighborhoodAt(string $market, array $regions, string $region, float $lat, float $lon, string $locale): ?string
+    {
+        $nearest = $second = INF;
+        $label = null;
+        foreach ($this->readLocationData('neighborhoods', $market) as [$y, $x, $english, $arabic]) {
+            // Nearby named places are hints. Ignore distant or nearly tied neighborhoods and those across a boundary.
+            $km = 111.2 * hypot($y - $lat, ($x - $lon) * cos(deg2rad($lat)));
+            if ($km > 1.5 || $km >= $second || ($this->regionAt($regions, $y, $x)[0] ?? null) !== $region) {
+                continue;
+            }
+            if ($km < $nearest) {
+                $second = $nearest;
+                $nearest = $km;
+                $label = $locale === 'ar' ? $arabic ?? $english : $english;
+            } else {
+                $second = $km;
+            }
+        }
+
+        return $label !== null && $second - $nearest >= 0.15 ? $label : null;
+    }
+
     private function pinLocation(array $countries, float $lat, float $lng): ?array
     {
         $country = $this->countryAt($lat, $lng);
@@ -156,24 +262,34 @@ final class DeliveryDetails
     {
         $match = null;
         foreach (self::boundaries() as $code => $polygons) {
-            foreach ($polygons as $polygon) {
-                if (! $this->insideRing($polygon[0], $lat, $lon)) {
-                    continue;
-                }
-                foreach (array_slice($polygon, 1) as $hole) {
-                    if ($this->insideRing($hole, $lat, $lon)) {
-                        continue 2;
-                    }
-                }
-                if ($match !== null) {
-                    return null; // Leave overlapping outlines unclassified.
-                }
-                $match = $code;
-                break;
+            if (! $this->insidePolygons($polygons, $lat, $lon)) {
+                continue;
             }
+            if ($match !== null) {
+                return null; // Leave overlapping outlines unclassified.
+            }
+            $match = $code;
         }
 
         return $match;
+    }
+
+    private function insidePolygons(array $polygons, float $lat, float $lon): bool
+    {
+        foreach ($polygons as $polygon) {
+            if (! $this->insideRing($polygon[0], $lat, $lon)) {
+                continue;
+            }
+            foreach (array_slice($polygon, 1) as $hole) {
+                if ($this->insideRing($hole, $lat, $lon)) {
+                    continue 2;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     private function insideRing(array $ring, float $lat, float $lon): bool
