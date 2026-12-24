@@ -5,6 +5,7 @@ namespace App\Services\Notifications;
 use App\Models\Country;
 use App\Models\MarketNotificationOutbox;
 use App\Models\NotificationChannel;
+use App\Models\Order;
 use App\Services\Storefront\MarketNotifications;
 use DomainException;
 use Illuminate\Support\Facades\DB;
@@ -37,17 +38,20 @@ final class StagingTwilioTransport
         return [$account,$token,$m[1]];
     }
 
-    public function prepare(#[\SensitiveParameter] Country $country, #[\SensitiveParameter] array $payload, string $fingerprint): array
+    public function prepare(#[\SensitiveParameter] Country $country, #[\SensitiveParameter] array $payload, string $fingerprint, #[\SensitiveParameter] Order $order): array
     {
         $recipient = MarketWhatsAppPayload::recipient($country);
+        $schema = config('market_twilio.schema');
         if (!$recipient || config('market_twilio.recipients.'.$country->code) !== $recipient
-            || config('market_twilio.schema') !== TwilioContentWire::SCHEMA) {
+            || !in_array($schema, [TwilioContentWire::SCHEMA, TwilioContentWire::STORE_TEMPLATES], true)) {
             throw new DomainException('Regional destination/template not approved.');
         }
         [$account,$token,$sender]=$this->profile();
-        $wire=new TwilioContentWire($account,$token,$sender,['content_sid'=>config('market_twilio.template'),
-            'schema'=>TwilioContentWire::SCHEMA,'slots'=>TwilioContentWire::SLOTS,'reviewed'=>true]);
-        return [$wire,$wire->request($country,$payload,$fingerprint),$account];
+        $failure = $schema === TwilioContentWire::STORE_TEMPLATES
+            && in_array($payload['payment_status'], ['attempt_failed', 'attempt_cancelled'], true);
+        $wire=new TwilioContentWire($account,$token,$sender,['content_sid'=>config($failure ? 'market_twilio.failure_template' : 'market_twilio.template'),
+            'schema'=>$schema,'slots'=>TwilioContentWire::slots($schema, $failure),'reviewed'=>true], $failure);
+        return [$wire,$wire->request($country,$payload,$fingerprint,$order),$account];
     }
 
     private static function outsideTransaction(): void

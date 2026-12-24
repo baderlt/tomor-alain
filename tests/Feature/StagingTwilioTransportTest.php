@@ -130,6 +130,51 @@ final class StagingTwilioTransportTest extends TestCase
         $this->assertSame('blocked',$row->fresh()->status);Http::assertNothingSent();
     }
 
+    public function test_existing_templates_keep_country_routing_precision_and_slot_order(): void
+    {
+        config(['market_twilio.schema'=>'store_order_templates_v1','market_twilio.failure_template'=>'HX'.str_repeat('4',32)]);
+        [$order, , $attempt] = $this->place('OM', 'myfatoorah');
+        $initial = Notice::sole();
+        $this->postJson(route('checkout.market.payment.simulate', $attempt), ['outcome'=>'failed'])->assertOk();
+        $failure = Notice::where('event_type','payment_failed')->sole();
+        $sent = [];
+        Http::fake(function ($request) use ($order, &$sent) {
+            $variables = json_decode($request['ContentVariables'], true, 512, JSON_THROW_ON_ERROR);
+            $this->assertSame('whatsapp:'.self::RECIPIENT['OM'], $request['To']);
+            $this->assertSame($order->number, $variables[1]);
+            $sent[] = [$request['ContentSid'], $variables];
+
+            return Http::response(['sid'=>'SM'.str_repeat((string) count($sent),32),'account_sid'=>'AC'.str_repeat('1',32),
+                'from'=>'whatsapp:+15555550100','to'=>$request['To'],'status'=>'queued'],201);
+        });
+        $this->work($initial);
+        $this->work($failure);
+        $this->work($failure);
+        $this->assertCount(2, $sent);
+        $this->assertSame('HX'.str_repeat('2', 32), $sent[0][0]);
+        $this->assertSame('HX'.str_repeat('4', 32), $sent[1][0]);
+        $this->assertCount(9, $sent[0][1]);
+        $this->assertCount(8, $sent[1][1]);
+        $this->assertStringContainsString('MyFatoorah', $sent[0][1][2]);
+        $this->assertSame('10.392 OMR', $sent[0][1][3]);
+        $this->assertSame('10.392 OMR', $sent[1][1][2]);
+        $this->assertSame(self::PHONE, $sent[0][1][5]);
+        $this->assertSame(self::PHONE, $sent[1][1][4]);
+        $this->assertSame($order->market_order_snapshot['delivery']['maps_url'], $sent[1][1][6]);
+        $this->assertSame('3 × Fixture dates', $sent[0][1][8]);
+        $this->assertSame(route('admin.orders.show', $order), $sent[1][1][8]);
+    }
+
+    public function test_countries_without_consent_keep_simulating_when_a_different_country_is_enabled(): void
+    {
+        $this->place('QA');
+        $row=Notice::sole();
+        $this->assertNull($row->transport);
+        $this->work($row);
+        $this->assertSame('simulated',$row->fresh()->status);
+        Http::assertNothingSent();
+    }
+
     public function test_wrong_approved_recipient_does_not_send(): void
     {
         config(['market_twilio.recipients.OM'=>self::RECIPIENT['AE']]);

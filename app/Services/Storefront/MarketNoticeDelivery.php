@@ -107,7 +107,7 @@ final class MarketNoticeDelivery
                 if ($row->transport === StagingTwilioTransport::MODE) {
                     // Never release a real request from an outer (uncommitted) SQL transaction.
                     if (DB::transactionLevel() !== 1) {return 'deferred';}
-                    try {$prepared=$this->twilio->prepare($country,$payload,$row->recipient_fingerprint);}
+                    try {$prepared=$this->twilio->prepare($country,$payload,$row->recipient_fingerprint,$order);}
                     catch (Throwable) {return $this->finish($row,'blocked','transport_unavailable');}
                     $claim=(string) Str::uuid();
                     $row->attempts=(int)$row->attempts+1;

@@ -45,7 +45,8 @@ final class MarketNotifications
             $number=$country && $country->currency===$o->currency ? MarketWhatsAppPayload::recipient($country) : null;
             $finger=$number===null ? null : MarketWhatsAppPayload::recipientFingerprint($code,$number);
             $reason=null;
-            $transport=\App\Services\Notifications\StagingTwilioTransport::selected() ? \App\Services\Notifications\StagingTwilioTransport::MODE : null;
+            $transport=\App\Services\Notifications\StagingTwilioTransport::selected() && filled(config('market_twilio.recipients.'.$code))
+                ? \App\Services\Notifications\StagingTwilioTransport::MODE : null;
             if ($event===$initial) {
                 if ($finger===null) {$reason='recipient_missing';}
             } else {

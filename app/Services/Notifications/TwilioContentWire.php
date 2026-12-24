@@ -3,19 +3,24 @@
 namespace App\Services\Notifications;
 
 use App\Models\Country;
+use App\Models\Order;
 use DomainException;
+use Illuminate\Support\Str;
 use SensitiveParameter;
 
 /**
  * Pure Twilio Messages/Content descriptor; only the explicitly approved staging adapter performs HTTP.
  * An HX SID alone says nothing about its placeholders or WhatsApp approval; this requires an explicitly reviewed manifest.
- * The legacy 9-slot confirmation/8-slot failure templates are not interchangeable with this market contract.
+ * Each approved template schema has a separate, explicit mapping.
  * https://www.twilio.com/docs/content/send-templates-created-with-the-content-template-builder
  * https://www.twilio.com/docs/content/using-variables-with-content-api
  */
 final class TwilioContentWire
 {
     public const SCHEMA='market_notice_v1';
+    public const STORE_TEMPLATES = 'store_order_templates_v1';
+    private const CONFIRMATION_SLOTS = ['order_number','payment','amount_currency','customer_name','customer_phone','address','maps_url','items','order_url'];
+    private const FAILURE_SLOTS = ['order_number','amount_currency','customer_name','customer_phone','address','maps_url','items','order_url'];
     public const SLOTS=['country','order_number','payment_method','payment_status','amount_currency','customer_name',
         'customer_phone','city','address','maps_url'];
 
@@ -23,21 +28,30 @@ final class TwilioContentWire
     private readonly string $token;
     private readonly string $from;
     private readonly string $contentSid;
+    private readonly string $schema;
 
     public function __construct(string $accountSid,#[SensitiveParameter] string $fixtureToken,#[SensitiveParameter] string $sender,
-        array $manifest)
+        array $manifest, private readonly bool $failure = false)
     {
         self::check(preg_match('/^AC[0-9a-fA-F]{32}$/D',$accountSid)===1
             && preg_match('/^(?:stage-fixture-[A-Za-z0-9_.:-]{1,128}|[0-9a-fA-F]{32})$/D',$fixtureToken)===1
             && preg_match('/^\+[1-9][0-9]{7,14}$/D',$sender)===1);
-        self::check(($manifest['schema']??null)===self::SCHEMA && ($manifest['slots']??null)===self::SLOTS
+        $schema=$manifest['schema']??null;
+        self::check(in_array($schema, [self::SCHEMA, self::STORE_TEMPLATES], true)
+            && ($manifest['slots']??null)===self::slots($schema, $failure)
             && ($manifest['reviewed']??null)===true && is_string($manifest['content_sid']??null)
             && preg_match('/^HX[0-9a-fA-F]{32}$/D',$manifest['content_sid'])===1);
         $this->accountSid=$accountSid; $this->token=$fixtureToken; $this->from='whatsapp:'.$sender; $this->contentSid=$manifest['content_sid'];
+        $this->schema=$schema;
+    }
+
+    public static function slots(string $schema, bool $failure): array
+    {
+        return $schema === self::STORE_TEMPLATES ? ($failure ? self::FAILURE_SLOTS : self::CONFIRMATION_SLOTS) : self::SLOTS;
     }
 
     /** Routing derives from the saved market only. The protected route fingerprint must still match the queued binding. */
-    public function request(#[SensitiveParameter] Country $market,#[SensitiveParameter] array $message,string $routeFingerprint): array
+    public function request(#[SensitiveParameter] Country $market,#[SensitiveParameter] array $message,string $routeFingerprint, #[SensitiveParameter] ?Order $order = null): array
     {
         $code=$market->code;
         $recipient=MarketWhatsAppPayload::recipient($market);
@@ -57,12 +71,17 @@ final class TwilioContentWire
             && \Brick\Math\BigDecimal::of($coord[2])->abs()->isLessThanOrEqualTo(180)));
         self::check(is_string($message['customer_phone']??null)
             && preg_match('/^\+[1-9][0-9]{7,14}$/D',$message['customer_phone'])===1);
-        // No order public token, admin URL, account identifiers, note, email or unrelated item/recipient data.
+        // The regional ten-slot format carries no admin link or line items.
         $values=[$code,$message['order_number']??null,$method==='cod'?'Cash on delivery':'MyFatoorah',
             ['pay_on_delivery'=>'Collect on delivery','pending'=>'Pending','paid'=>'Paid','attempt_failed'=>'Payment attempt failed',
                 'attempt_cancelled'=>'Payment attempt cancelled','needs_review'=>'Review required'][$status],
             $amount.' '.$cc[0],$message['customer_name']??'-',$message['customer_phone'],$message['city']??null,
             $message['address']??null,$map??'-'];
+        if ($this->schema === self::STORE_TEMPLATES) {
+            self::check($order !== null && $order->exists && $order->number === $message['order_number']
+                && $this->failure === in_array($status, ['attempt_failed', 'attempt_cancelled'], true));
+            $values=$this->storeTemplateValues($order, $message, $amount.' '.$cc[0]);
+        }
         $vars=[];
         foreach ($values as $i=>$v) {
             self::check(is_string($v) && trim($v)!=='' && mb_check_encoding($v,'UTF-8') && mb_strlen($v)<=1300
@@ -74,6 +93,30 @@ final class TwilioContentWire
             'options'=>['allow_redirects'=>false,'verify'=>true,'connect_timeout'=>3,'timeout'=>8],
             'form'=>['To'=>'whatsapp:'.$recipient,'From'=>$this->from,'ContentSid'=>$this->contentSid,
                 'ContentVariables'=>json_encode((object)$vars,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)]];
+    }
+
+    private function storeTemplateValues(#[SensitiveParameter] Order $order, #[SensitiveParameter] array $message, string $total): array
+    {
+        $city=$message['city'];
+        $address=$message['address'];
+        $delivery=$city === $address ? $city : $city.'، '.$address;
+        $items=$order->items()->orderBy('id')->limit(9)->get(['product_name','quantity']);
+        $products=$items->take(8)->map(fn ($item) => $item->quantity.' × '.Str::limit(Str::squish($item->product_name), 55))->implode('، ');
+        if ($items->count() > 8) {
+            $products .= '، …';
+        }
+        $details=[$total,$message['customer_name']??'-',$message['customer_phone'],$delivery,$message['maps_url']??'-',
+            $products !== '' ? $products : '-',route('admin.orders.show',$order)];
+        if ($this->failure) {
+            return [$message['order_number'],...$details];
+        }
+        $payment=match ($message['payment_status']) {
+            'pay_on_delivery' => __('store.payment_methods.cod.name', [], 'ar'),
+            'paid' => 'MyFatoorah — '.__('admin.status_labels.paid', [], 'ar'),
+            'needs_review' => 'MyFatoorah — يلزم التحقق من حالة الدفع',
+            default => 'MyFatoorah — '.__('admin.status_labels.pending', [], 'ar'),
+        };
+        return [$message['order_number'],$payment,...$details];
     }
 
     /** A successful Twilio submission is NOT a WhatsApp handset delivery/read receipt. */
