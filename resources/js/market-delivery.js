@@ -8,14 +8,17 @@ if (form) {
     const notice = form.querySelector('[data-delivery-error]');
     const phoneReview = form.querySelector('[data-phone-review]');
     const confirmPhone = (phone) => {
-        phoneReview.querySelector('[data-phone-review-number]').textContent = phone;
+        phoneReview.querySelector('[data-phone-review-number]').textContent = phone
+            .replace(/^(\+971)(\d{1,2})(\d{3})(\d{4})$/, '$1 $2 $3 $4')
+            .replace(/^(\+(?:968|974))(\d{4})(\d{4})$/, '$1 $2 $3');
         phoneReview.returnValue = '';
         return new Promise((resolve) => {
             phoneReview.showModal();
-            phoneReview.addEventListener('close', () => resolve(phoneReview.returnValue === 'confirmed'), { once: true });
+            phoneReview.addEventListener('close', () => resolve(phoneReview.returnValue), { once: true });
         });
     };
-    phoneReview.querySelector('[data-phone-review-edit]').addEventListener('click', () => phoneReview.close());
+    phoneReview.querySelector('[data-phone-review-close]').addEventListener('click', () => phoneReview.close());
+    phoneReview.querySelector('[data-phone-review-edit]').addEventListener('click', () => phoneReview.close('edit'));
     phoneReview.querySelector('[data-phone-review-confirm]').addEventListener('click', () => phoneReview.close('confirmed'));
     const syncPrefix = () => {
         form.querySelectorAll('[data-prefix]').forEach((flag) => { flag.hidden = flag.dataset.prefix !== prefix.value; });
@@ -65,7 +68,7 @@ if (form) {
         const { _token, storefront_market, payment_method, ...delivery } = fields;
         const marker = () => ({ _token, storefront_market, cart_revision: form.elements.cart_revision.value });
         let submittingOrder = false;
-        let editingPhone = false;
+        let focusAfterReview;
         try {
             if (form.dataset.confirmed !== '1') {
                 const confirmed = await request(form.dataset.confirmUrl, { ...marker(), country: storefront_market });
@@ -94,8 +97,9 @@ if (form) {
             }
             // Confirm the exact number already validated and bound to this order review.
             hideStorefrontProgress();
-            if (!await confirmPhone(result.normalized_phone)) {
-                editingPhone = true;
+            const decision = await confirmPhone(result.normalized_phone);
+            if (decision !== 'confirmed') {
+                focusAfterReview = decision === 'edit' ? form.elements.phone : submit;
                 return;
             }
             if (JSON.stringify(fields) !== JSON.stringify(snapshot()) || result.revision !== form.elements.cart_revision.value) {
@@ -122,7 +126,7 @@ if (form) {
                 hideStorefrontProgress();
                 submit.disabled = false;
                 submit.innerHTML = original;
-                if (editingPhone) form.elements.phone.focus();
+                focusAfterReview?.focus();
             }
         }
     });

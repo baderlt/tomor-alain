@@ -78,7 +78,6 @@ return [
     'phone_review_title' => 'Vérifiez votre numéro de téléphone',
     'phone_review_hint' => 'Nous utiliserons ce numéro pour vous contacter au sujet de votre commande.',
     'phone_review_edit' => 'Modifier le numéro',
-    'phone_review_confirm' => 'Le numéro est correct, continuer',
     'map_country_unavailable' => 'La livraison à cet endroit est indisponible pour le moment. Choisissez un autre lieu.',
     'map_overview' => 'Revenir à la vue générale',
     'private_map' => 'Revenir à la carte privée',

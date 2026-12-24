@@ -249,24 +249,24 @@ body.storefront.payment-info-open { overflow: hidden; }
     inset: 0;
     display: grid;
     place-items: center;
-    padding: 20px;
-    background: rgb(27 23 16 / 68%);
+    padding: 24px;
+    background: #21180f radial-gradient(ellipse at 50% 44%, #4a3219, #21180f 68%);
+    color: #fff3dc;
 }
-.storefront-progress-card {
+.storefront-progress-content {
     display: grid;
     justify-items: center;
-    gap: 17px;
-    width: min(100%, 300px);
-    padding: 26px 20px;
-    border: 1px solid #e8d4a9;
-    border-radius: 18px;
-    background: #fffaf0;
-    color: #241a0e;
+    gap: 20px;
+    width: min(100%, 360px);
     text-align: center;
-    box-shadow: 0 18px 60px rgb(27 23 16 / 24%);
 }
-.storefront-progress-card img { object-fit: contain; }
-.storefront-progress-card .storefront-progress-track { width: min(160px, 100%); }
+.storefront-progress-content strong { font-size: clamp(1.1rem, 5vw, 1.38rem); }
+.storefront-progress-content img { object-fit: contain; }
+.storefront-progress-content .storefront-progress-track {
+    width: min(200px, 80%);
+    color: #f7c45b;
+    background: #6c512e;
+}
 @keyframes storefront-progress-sweep {
     0% { transform: translateX(-100%); }
     100% { transform: translateX(350%); }

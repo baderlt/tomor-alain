@@ -78,7 +78,6 @@ return [
     'phone_review_title' => 'Check your phone number',
     'phone_review_hint' => 'We’ll use this number to contact you about your order.',
     'phone_review_edit' => 'Edit number',
-    'phone_review_confirm' => 'Number is correct, continue',
     'map_country_unavailable' => 'Delivery to this location is currently unavailable. Choose another location.',
     'map_overview' => 'Return to map overview',
     'private_map' => 'Return to private map',

@@ -48,8 +48,37 @@
     .storefront .delivery-country-dialog::backdrop{background:rgba(18,15,10,.55)}
     .storefront .delivery-country-dialog h2{padding-inline-end:0}
     .storefront .delivery-country-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
-    .storefront .checkout-phone-review-number{display:block;margin-block:0 20px;padding:10px;border:1px solid var(--store-line);border-radius:10px;background:#faf8f3;text-align:center;font-size:1.45rem;font-weight:800;font-variant-numeric:tabular-nums}
-    .storefront .checkout-phone-dialog .delivery-country-actions .btn{flex:1 0 auto;justify-content:center;margin:0}
+    .storefront .checkout-phone-dialog {
+        width:min(30rem,calc(100% - 24px)); max-height:calc(100dvh - 24px); margin:auto; overflow:auto;
+        padding:clamp(16px,5vw,30px); border:1px solid var(--store-line); border-radius:22px;
+        background:#fffdf8; color:var(--store-ink); box-shadow:0 24px 70px rgb(28 19 7 / 28%);
+    }
+    .storefront .checkout-phone-dialog::backdrop{background:rgb(28 22 13 / 62%);backdrop-filter:blur(6px)}
+    .storefront .checkout-phone-review-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .storefront .checkout-phone-review-heading h2{margin:0;font-size:clamp(1.22rem,4.7vw,1.7rem);line-height:1.25}
+    .storefront .checkout-phone-review-close {
+        display:grid; place-items:center; flex:0 0 44px; height:44px; padding:0;
+        border:1px solid var(--store-line); border-radius:50%; background:#fff; color:inherit;
+    }
+    .storefront .checkout-phone-dialog>p{margin:10px 0 20px;color:var(--store-muted);font-size:.94rem;line-height:1.6}
+    .storefront .checkout-phone-review-field {
+        display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; align-items:center; padding:12px;
+        border:1px solid var(--store-line); border-inline-start:3px solid var(--primary); border-radius:12px; background:#f7f2e9;
+    }
+    .storefront .checkout-phone-review-label{display:block;color:var(--store-muted);font-size:.78rem}
+    .storefront .checkout-phone-review-number {
+        display:block; color:var(--store-ink); font-size:clamp(.98rem,4.4vw,1.25rem); font-weight:800;
+        font-variant-numeric:tabular-nums; text-align:left; white-space:nowrap;
+    }
+    [dir=rtl] .checkout-phone-review-field .checkout-phone-review-number{text-align:right}
+    .storefront .checkout-phone-review-edit {
+        min-height:44px; padding:4px; border:0; color:inherit; background:transparent; font-weight:700;
+        font-size:.84rem; text-decoration:underline; text-underline-offset:4px;
+    }
+    .storefront .checkout-phone-review-confirm{width:100%;min-height:50px;margin-top:20px;justify-content:center}
+    .storefront .checkout-phone-review-heading button:focus-visible,.storefront .checkout-phone-review-field button:focus-visible {
+        outline:2px solid #87560a; outline-offset:2px;
+    }
     .storefront .checkout-map-marker{border:0;background:transparent}.storefront .checkout-map-marker>span{position:relative;width:34px;height:34px;display:block;border:3px solid #fff;border-radius:50% 50% 50% 0;background:var(--primary);box-shadow:0 5px 14px rgba(0,0,0,.32);transform:rotate(-45deg)}.storefront .checkout-map-marker>span::after{position:absolute;inset:8px;border-radius:50%;background:#fff;content:""}
     .storefront .map-selection-hint{display:block;text-align:center;font-size:.73rem}.storefront .checkout-manual-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px;padding:18px;border:1px solid color-mix(in srgb,var(--primary) 28%,var(--store-line));border-radius:14px;background:#fff}.storefront .checkout-manual-fields .location-mode-button{grid-column:1/-1}
     .storefront .location-picker-button{min-height:42px;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--primary);border-radius:10px;background:#fff;color:var(--store-ink);font-size:.85rem;font-weight:800}

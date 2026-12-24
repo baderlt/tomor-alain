@@ -236,15 +236,23 @@
         @error('cart')<small class="field-error">{{ $message }}</small>@enderror
         @if($deliveryCheckout && !$selectedPaymentMethod)<small class="field-error">{{ __('store.payment_unavailable') }}</small>@endif
         @if($deliveryCheckout)
-        <dialog class="checkout-details-dialog delivery-country-dialog checkout-phone-dialog" data-phone-review
+        <dialog class="checkout-phone-dialog" data-phone-review
             aria-labelledby="checkout-phone-review-title" aria-describedby="checkout-phone-review-hint">
-            <h2 id="checkout-phone-review-title">{{ __('store-delivery.phone_review_title') }}</h2>
-            <p id="checkout-phone-review-hint">{{ __('store-delivery.phone_review_hint') }}</p>
-            <bdi class="checkout-phone-review-number" dir="ltr" data-phone-review-number></bdi>
-            <div class="delivery-country-actions">
-                <button type="button" class="btn btn-secondary" data-phone-review-edit autofocus>{{ __('store-delivery.phone_review_edit') }}</button>
-                <button type="button" class="btn" data-phone-review-confirm>{{ __('store-delivery.phone_review_confirm') }}</button>
+            <div class="checkout-phone-review-heading">
+                <h2 id="checkout-phone-review-title">{{ __('store-delivery.phone_review_title') }}</h2>
+                <button class="checkout-phone-review-close" type="button" data-phone-review-close aria-label="{{ __('store.close') }}" autofocus>
+                    <x-store-icon name="close" size="22"/>
+                </button>
             </div>
+            <p id="checkout-phone-review-hint">{{ __('store-delivery.phone_review_hint') }}</p>
+            <div class="checkout-phone-review-field">
+                <div>
+                    <span class="checkout-phone-review-label">{{ __('store.phone') }}</span>
+                    <bdi class="checkout-phone-review-number" dir="ltr" data-phone-review-number></bdi>
+                </div>
+                <button type="button" class="checkout-phone-review-edit" data-phone-review-edit>{{ __('store-delivery.phone_review_edit') }}</button>
+            </div>
+            <button type="button" class="btn checkout-phone-review-confirm" data-phone-review-confirm>{{ __('store.place_order') }}</button>
         </dialog>
         @endif
         @unless($deliveryCheckout)
