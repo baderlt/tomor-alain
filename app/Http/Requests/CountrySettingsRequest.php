@@ -45,7 +45,10 @@ class CountrySettingsRequest extends FormRequest
                 }]
                 : ['missing'],
             'twilio_recipient_consent' => $managedRecipient
-                ? [$this->filled($approvedField) ? 'required' : 'sometimes', 'accepted']
+                ? ['sometimes', 'accepted']
+                : ['missing'],
+            'twilio_recipient_revision' => $managedRecipient
+                ? ['sometimes', 'required', 'string', 'regex:/^(?:none|[a-f0-9]{64})$/D']
                 : ['missing'],
             'cod_enabled' => ['required', 'boolean'],
             'myfatoorah_enabled' => ['required', 'boolean'],
@@ -76,7 +79,6 @@ class CountrySettingsRequest extends FormRequest
             'exchange_rate.decimal' => __('admin.country_decimal', ['digits' => 8]),
             'twilio_to.regex' => __('admin.country_phone_help', ['prefix' => $this->route('country')->phone_prefix]),
             'twilio_to.missing' => __('market-notification-preview.approved_recipient_managed'),
-            'twilio_recipient_consent.required' => __('market-notification-preview.recipient_consent_required'),
             'twilio_recipient_consent.accepted' => __('market-notification-preview.recipient_consent_required'),
             'is_active.accepted' => __('admin.country_default_required'),
         ];

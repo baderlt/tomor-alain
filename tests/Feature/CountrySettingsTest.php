@@ -9,6 +9,7 @@ use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Notifications\MarketWhatsAppPayload;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -82,13 +83,17 @@ class CountrySettingsTest extends TestCase
         ]);
         $stored = '+97455123456';
         $replacement = '+97455123459';
+        $initial = config('market_twilio.recipients.QA');
+        $initialRevision = MarketWhatsAppPayload::recipientFingerprint('QA', $initial);
         $country = Country::findOrFail('QA');
         $country->forceFill(['checkout_settings' => ['twilio_to' => $stored, 'twilio_enabled' => false]])->save();
 
         foreach (config('market_twilio.recipients') as $code => $recipient) {
             $this->get(route('admin.countries.edit', $code))->assertOk()
-                ->assertSee('readonly data-approved-whatsapp-recipient', false)
-                ->assertSee('name="twilio_approved_to"', false)->assertSee('name="twilio_recipient_consent"', false)
+                ->assertSee('type="tel" dir="ltr" id="market-approved-recipient" name="twilio_approved_to" value="'.$recipient.'"', false)
+                ->assertSee('name="twilio_recipient_revision" value="'.MarketWhatsAppPayload::recipientFingerprint($code, $recipient).'"', false)
+                ->assertSee('name="twilio_recipient_consent"', false)
+                ->assertDontSee('readonly data-approved-whatsapp-recipient', false)->assertDontSee('name="twilio_to"', false)
                 ->assertSee($recipient)->assertDontSee($stored);
         }
         $this->get(route('admin.countries.edit', 'QA'))->assertSee(__('market-notification-preview.approved_recipient_paused'));
@@ -97,28 +102,33 @@ class CountrySettingsTest extends TestCase
         $payload = $this->payload(['shipping_fee' => '12']);
         unset($payload['twilio_to']);
         $qatarUpdate = route('admin.countries.update', 'QA');
-        $this->put($qatarUpdate, $payload + ['twilio_approved_to' => $replacement])
+        $form = $payload + ['twilio_recipient_revision' => $initialRevision];
+        $this->put($qatarUpdate, $form + ['twilio_approved_to' => $initial])->assertSessionHasNoErrors();
+        $this->assertArrayNotHasKey('twilio_approved_to', $country->fresh()->checkout_settings);
+        $this->put($qatarUpdate, $form + ['twilio_approved_to' => $replacement])
             ->assertSessionHasErrors('twilio_recipient_consent')->assertSessionMissing('_old_input.twilio_approved_to');
-        $this->put($qatarUpdate, $payload + ['twilio_approved_to' => '+96892123453', 'twilio_recipient_consent' => '1'])
+        $this->put($qatarUpdate, $form + ['twilio_approved_to' => '+96892123453', 'twilio_recipient_consent' => '1'])
             ->assertSessionHasErrors('twilio_approved_to')->assertSessionMissing('_old_input.twilio_recipient_consent');
         $this->assertArrayNotHasKey('twilio_approved_to', $country->fresh()->checkout_settings);
-
-        config(['market_twilio.recipients.QA' => '+96892123453']);
-        $this->get(route('admin.countries.edit', 'QA'))
-            ->assertSee(__('market-notification-preview.approved_recipient_missing'))->assertDontSee('+96892123453');
-        $this->put($qatarUpdate, $payload + ['twilio_approved_to' => $replacement, 'twilio_recipient_consent' => '1'])
+        $this->put($qatarUpdate, $form + ['twilio_approved_to' => $replacement, 'twilio_recipient_consent' => '1'])
             ->assertRedirect(route('admin.countries.edit', 'QA'))->assertSessionHasNoErrors();
-        $this->put($qatarUpdate, $payload + ['twilio_approved_to' => ''])->assertSessionHasNoErrors();
+        $this->put($qatarUpdate, $form + ['twilio_approved_to' => $initial])->assertSessionHasNoErrors();
+        $this->put($qatarUpdate, $form + ['twilio_approved_to' => $stored, 'twilio_recipient_consent' => '1'])
+            ->assertSessionHasErrors('twilio_approved_to')->assertSessionMissing('_old_input.twilio_recipient_revision');
+        $updatedForm = $payload + ['twilio_recipient_revision' => MarketWhatsAppPayload::recipientFingerprint('QA', $replacement)];
+        $this->put($qatarUpdate, $updatedForm + ['twilio_approved_to' => $replacement])->assertSessionHasNoErrors();
+        $this->put($qatarUpdate, $updatedForm + ['twilio_approved_to' => ''])->assertSessionHasNoErrors();
         $this->assertSame('12.000', $country->fresh()->shipping_fee);
         $this->assertSame($stored, $country->fresh()->checkout_settings['twilio_to']);
         $this->assertSame($replacement, $country->fresh()->checkout_settings['twilio_approved_to']);
         $this->assertStringNotContainsString($replacement, $country->fresh()->getRawOriginal('checkout_settings'));
         $this->assertFalse($country->fresh()->checkout_settings['twilio_enabled']);
 
+        config(['market_twilio.recipients.QA' => '+96892123453']);
         foreach (['ar', 'fr', 'en'] as $locale) {
             $this->withSession(['locale' => $locale])->get(route('admin.countries.edit', 'QA'))->assertOk()
-                ->assertSee($replacement)->assertSee(__('market-notification-preview.new_recipient', [], $locale))
-                ->assertSee(__('market-notification-preview.recipient_consent', [], $locale));
+                ->assertSee($replacement)->assertSee(__('market-notification-preview.recipient_consent', [], $locale))
+                ->assertDontSee('+96892123453');
         }
         foreach (['AE', 'OM'] as $code) {
             $this->get(route('admin.countries.edit', $code))->assertSee(config('market_twilio.recipients.'.$code))

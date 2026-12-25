@@ -47,8 +47,11 @@
         <div class="form-grid">
             <label>{{ __('admin.twilio_admin_whatsapp_to') }}
                 @if($managedRecipient)
-                    <input type="tel" dir="ltr" value="{{ $approvedRecipient }}" readonly data-approved-whatsapp-recipient aria-describedby="market-recipient-scope">
+                    <input type="tel" dir="ltr" id="market-approved-recipient" name="twilio_approved_to" value="{{ $approvedRecipient }}" placeholder="{{ $country->phone_prefix }}" autocomplete="off" aria-describedby="market-recipient-scope market-recipient-format" @if($errors->has('twilio_approved_to')) aria-invalid="true" @endif>
+                    <input type="hidden" name="twilio_recipient_revision" value="{{ $recipientRevision }}">
                     <small id="market-recipient-scope">{{ __('market-notification-preview.'.($approvedRecipient ? 'approved_recipient_managed' : 'approved_recipient_missing')) }}</small>
+                    <small id="market-recipient-format">{{ __('admin.country_phone_help', ['prefix' => $country->phone_prefix]) }}</small>
+                    @error('twilio_approved_to')<small class="field-error">{{ $message }}</small>@enderror
                     @if(array_key_exists('twilio_enabled', $settings) && $settings['twilio_enabled'] !== true)
                         <small class="field-error">{{ __('market-notification-preview.approved_recipient_paused') }}</small>
                     @endif
@@ -57,9 +60,7 @@
                     <small id="market-recipient-format">{{ __('admin.country_phone_help', ['prefix' => $country->phone_prefix]) }}</small>
                     <small id="market-recipient-scope">{{ __('market-notification-preview.recipient_help', ['country' => $name]) }}</small>
                 @endif
-                @unless($managedRecipient)
-                    @error('twilio_to')<small class="field-error">{{ $message }}</small>@enderror
-                @endunless
+                @error('twilio_to')<small class="field-error">{{ $message }}</small>@enderror
             </label>
             @unless($uae)
                 <label>{{ __('admin.country_rate', ['currency' => $country->currency]) }}
@@ -68,19 +69,11 @@
                 </label>
             @endunless
             @if($managedRecipient)
-                <label>{{ __('market-notification-preview.new_recipient') }}
-                    <input type="tel" dir="ltr" name="twilio_approved_to" placeholder="{{ $country->phone_prefix }}" autocomplete="off" aria-describedby="market-recipient-format market-recipient-update" @if($errors->has('twilio_approved_to')) aria-invalid="true" @endif>
-                    <small id="market-recipient-format">{{ __('admin.country_phone_help', ['prefix' => $country->phone_prefix]) }}</small>
-                    <small id="market-recipient-update">{{ __('market-notification-preview.new_recipient_help') }}</small>
-                    @error('twilio_approved_to')<small class="field-error">{{ $message }}</small>@enderror
-                    @error('twilio_to')<small class="field-error">{{ $message }}</small>@enderror
-                </label>
-                <div class="full">
+                <div class="full" id="market-recipient-consent">
                     <label class="checkbox">
-                        <input type="checkbox" name="twilio_recipient_consent" value="1" @if($errors->has('twilio_recipient_consent')) aria-invalid="true" aria-describedby="market-recipient-consent-error" @endif>
+                        <input type="checkbox" name="twilio_recipient_consent" value="1">
                         {{ __('market-notification-preview.recipient_consent') }}
                     </label>
-                    @error('twilio_recipient_consent')<small id="market-recipient-consent-error" class="field-error">{{ $message }}</small>@enderror
                 </div>
             @endif
         </div>
@@ -143,4 +136,32 @@
         <button type="submit" class="btn"><x-admin-icon name="save" size="17"/> {{ __('admin.country_save', ['country' => $name]) }}</button>
     </div>
 </form>
+@if($managedRecipient)
+    <script>
+        (() => {
+            const recipient = document.getElementById('market-approved-recipient');
+            const consent = document.getElementById('market-recipient-consent');
+            const checkbox = consent.querySelector('input');
+            const approved = recipient.defaultValue;
+            let previous = approved;
+
+            function updateConsent() {
+                const number = recipient.value.trim();
+                const changed = number !== '' && number !== approved;
+                if (number !== previous) {
+                    checkbox.checked = false;
+                    previous = number;
+                }
+                consent.hidden = !changed;
+                checkbox.disabled = !changed;
+                checkbox.required = changed;
+            }
+
+            recipient.addEventListener('input', updateConsent);
+            recipient.addEventListener('change', updateConsent);
+            window.addEventListener('pageshow', updateConsent);
+            updateConsent();
+        })();
+    </script>
+@endif
 @endsection

@@ -8,6 +8,7 @@ use App\Models\Country;
 use App\Models\NotificationChannel;
 use App\Models\PaymentMethod;
 use App\Models\Setting;
+use App\Services\Notifications\MarketWhatsAppPayload;
 use App\Services\Notifications\StagingTwilioTransport;
 use App\Services\Payments\TabbyService;
 use App\Services\Payments\TamaraService;
@@ -36,13 +37,15 @@ class CountrySettingsController extends Controller
         $legacyCurrency = $defaults ? Setting::currencyCode() : null;
         $useLegacyAmounts = $defaults && $legacyCurrency === $country->currency;
         $managedRecipient = StagingTwilioTransport::selected();
+        $approvedRecipient = $managedRecipient ? StagingTwilioTransport::approvedRecipient($country->code, $settings) : null;
 
         return view('admin.settings.countries', [
             'countries' => $countries,
             'country' => $country,
             'settings' => $settings,
             'managedRecipient' => $managedRecipient,
-            'approvedRecipient' => $managedRecipient ? StagingTwilioTransport::approvedRecipient($country->code, $settings) : null,
+            'approvedRecipient' => $approvedRecipient,
+            'recipientRevision' => $managedRecipient ? $this->recipientRevision($country->code, $approvedRecipient) : null,
             'savedCredentials' => $savedCredentials,
             'defaults' => $defaults,
             'legacyCurrencyMismatch' => $defaults && ! $useLegacyAmounts ? $legacyCurrency : null,
@@ -68,9 +71,7 @@ class CountrySettingsController extends Controller
             }
             $settings['myfatoorah_environment'] = $data['myfatoorah_environment'] ?? $settings['myfatoorah_environment'] ?? 'test';
             if (StagingTwilioTransport::selected()) {
-                if (filled($data[StagingTwilioTransport::RECIPIENT_KEY] ?? null)) {
-                    $settings[StagingTwilioTransport::RECIPIENT_KEY] = $data[StagingTwilioTransport::RECIPIENT_KEY];
-                }
+                $settings = $this->updateApprovedRecipient($current, $settings, $data);
             } else {
                 $settings['twilio_to'] = $data['twilio_to'] ?? null;
             }
@@ -90,6 +91,36 @@ class CountrySettingsController extends Controller
         });
 
         return redirect()->route('admin.countries.edit', $country->code)->with('success', __('admin.saved'));
+    }
+
+    private function updateApprovedRecipient(Country $country, array $settings, array $data): array
+    {
+        $number = $data[StagingTwilioTransport::RECIPIENT_KEY] ?? null;
+        $revision = $data['twilio_recipient_revision'] ?? null;
+        $approved = StagingTwilioTransport::approvedRecipient($country->code, $settings);
+        if ($number === null || $number === $approved || $revision === $this->recipientRevision($country->code, $number)) {
+            return $settings;
+        }
+
+        if ($revision !== null && $revision !== $this->recipientRevision($country->code, $approved)) {
+            throw ValidationException::withMessages([
+                StagingTwilioTransport::RECIPIENT_KEY => __('market-notification-preview.recipient_changed_since_open'),
+            ])->redirectTo(route('admin.countries.edit', $country->code));
+        }
+        if (! isset($data['twilio_recipient_consent'])) {
+            throw ValidationException::withMessages([
+                'twilio_recipient_consent' => __('market-notification-preview.recipient_consent_required'),
+            ])->redirectTo(route('admin.countries.edit', $country->code));
+        }
+
+        $settings[StagingTwilioTransport::RECIPIENT_KEY] = $number;
+
+        return $settings;
+    }
+
+    private function recipientRevision(string $code, ?string $recipient): string
+    {
+        return $recipient === null ? 'none' : MarketWhatsAppPayload::recipientFingerprint($code, $recipient);
     }
 
     private function checkoutSettings(Country $country): array
