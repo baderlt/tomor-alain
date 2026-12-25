@@ -42,6 +42,37 @@ final class MarketDeliveryController
             ->header('Referrer-Policy', 'no-referrer');
     }
 
+    public function refresh(Request $r, MarketCheckout $checkout): Response
+    {
+        abort_unless(MarketCheckout::enabled(), 404);
+        $body = $r->request->all();
+        abort_if($r->getQueryString() !== null || $r->allFiles() !== []
+            || array_diff(array_keys($body), ['_token', 'delivery_country', 'contact_country', 'phone', 'note',
+                'city', 'address', 'area', 'postal_code', 'latitude', 'longitude', 'payment_method'])
+            || collect($body)->contains(fn ($value) => $value !== null && (! is_string($value) || strlen($value) > 6000)), 422);
+
+        return $this->refreshedCheckout($r, $checkout, $body);
+    }
+
+    public function refreshedCheckout(Request $r, MarketCheckout $checkout, array $body): Response
+    {
+        $draft = $checkout->displayDraft($body);
+        $market = MarketPreview::current($r)['code'];
+        $changedCountry = ($body['delivery_country'] ?? null) !== $market;
+        if ($changedCountry) {
+            // The street text remains editable. A city, postal code or pin from the old destination must be chosen again.
+            unset($draft['city'], $draft['postal_code'], $draft['latitude'], $draft['longitude']);
+            $draft['city'] = '';
+            $draft['address'] = trim(preg_replace('/^.*https:\/\/www\.google\.com\/maps\?q=-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?[ \t]*\r?$/m', '', $draft['address'] ?? ''));
+        }
+
+        return response()->view('store.market-delivery-checkout', $checkout->data($r, $draft) + [
+            'deliveryRefresh' => true,
+            'deliveryRefreshCountryChanged' => $changedCountry,
+            'deliveryDraftPayment' => $body['payment_method'] ?? null,
+        ], 200, ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer', 'X-Robots-Tag' => 'noindex, nofollow']);
+    }
+
     public function country(Request $r, MarketCheckout $checkout): Response
     {
         $body = $r->isJson() ? $r->json()->all() : $r->request->all();

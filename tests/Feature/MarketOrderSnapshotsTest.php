@@ -161,6 +161,31 @@ class MarketOrderSnapshotsTest extends TestCase
         $this->noExternalEffects();
     }
 
+    public function test_stale_final_submission_recovers_the_private_draft_without_creating_an_order(): void
+    {
+        $this->choose('QA');
+        $body = $this->body($this->review('QA', ['note' => 'Synthetic delivery note']));
+        $this->choose('OM');
+
+        $checkout = $this->post(route('checkout.market.order'), $body)->assertOk()
+            ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertSee('data-delivery-refreshed', false)
+            ->assertDontSee('data-market-order-receipt', false)
+            ->assertSessionMissing('_old_input');
+        $delivery = $checkout->viewData('delivery');
+        $this->assertSame('OM', $delivery['delivery_country']);
+        $this->assertSame('QA', $delivery['contact_country']);
+        $this->assertSame(self::PHONE, $delivery['phone']);
+        $this->assertSame(self::ADDRESS, $delivery['address']);
+        $this->assertSame('Synthetic delivery note', $delivery['note']);
+        $this->assertSame('', $delivery['city']);
+        $this->assertSame('', $delivery['postal_code']);
+        $this->assertNull($delivery['latitude']);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertStringNotContainsString(self::ADDRESS, serialize(session()->all()));
+        $this->noExternalEffects();
+    }
+
     public function test_explicit_cod_closure_restores_snapshot_targets_once_and_leaves_prices_immutable(): void
     {
         $this->choose('OM');

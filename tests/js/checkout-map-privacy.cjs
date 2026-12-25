@@ -13,7 +13,7 @@ const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
             await ctx.route('**/*', route => {
                 const q=route.request(), u=new URL(q.url());
                 if(u.origin===base) {
-                    if(q.method()!=='GET' && !/^\/(cart\/phase12-dates|storefront\/country|checkout\/delivery\/(country|review|location))$/.test(u.pathname))
+                    if(q.method()!=='GET' && !/^\/(cart\/phase12-dates|storefront\/country|checkout\/delivery\/(country|review|location|refresh))$/.test(u.pathname))
                         return route.abort();
                     return route.continue();
                 }
@@ -30,7 +30,11 @@ const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
         };
         const {ctx,page,calls}=await prepare({permissions:['geolocation'], geolocation:{latitude:25.2048,longitude:55.2708}});
         const lookup = () => page.waitForResponse(r => new URL(r.url()).pathname === '/checkout/delivery/location' && r.ok());
-        const useGps = () => page.locator('[data-use-current-location]').click();
+        const useGps = async () => {
+            const button = page.locator('[data-use-current-location]');
+            if (!await button.isVisible()) await page.locator('[data-use-map-location]').click();
+            await button.click();
+        };
         const city = page.locator('#checkout-order-form [name=city]');
         const address = page.locator('#checkout-order-form [name=address]');
         await page.goto(base+'/products/phase12-dates?country=OM');
@@ -108,6 +112,7 @@ const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
         await page.goto(base+'/checkout');
         await page.locator('[data-market-picker] summary:visible').first().click();
         await Promise.all([page.waitForNavigation(),page.locator('[data-market-picker] button[value="QA"]:visible').first().click()]);
+        await page.locator('#checkout-order-form [name=contact_country]').selectOption('QA');
         await page.locator('#checkout-order-form [name=phone]').fill('55123456');
         await page.locator('[data-use-current-location]').click();
         await dialog.waitFor({state:'visible'});
@@ -179,7 +184,9 @@ const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
         await page.waitForFunction(() => document.querySelector('#checkout-order-form [name=city]').value === 'الشارقة');
         await page.locator('[data-use-manual-address]').click();
         assert.equal(await page.locator('[name=latitude]').inputValue(), '');
+        await page.locator('#checkout-order-form [name=phone]').fill('55123456');
         await chooseFromHeader('QA');
+        assert.equal(await page.locator('#checkout-order-form [name=phone]').inputValue(), '55123456');
         await useGps();
         await acceptForeignPin('AE', 'AED');
         await ctx.setGeolocation({latitude:25.17151,longitude:51.60337});

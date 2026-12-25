@@ -42,12 +42,18 @@ const notifyMarketSwitch = () => {
     try { localStorage.setItem('storefront-country-switch', String(Date.now())); } catch { /* Storage may be disabled. */ }
 };
 const checkoutUrl = checkoutDeliveryForm?.dataset.checkoutUrl;
-const deliveryPostPage = checkoutUrl && /\/checkout\/delivery\/(country|review)\/?$/.test(location.pathname);
+const deliveryPostPage = checkoutUrl && (checkoutDeliveryForm.hasAttribute('data-delivery-refreshed')
+    || /\/checkout\/delivery\/(country|review)\/?$/.test(location.pathname));
 if (deliveryPostPage) {
     history.replaceState(history.state, '', checkoutUrl);
     if (checkoutDeliveryForm.hasAttribute('data-map-country-return')) notifyMarketSwitch();
 }
 const refreshCheckoutMarket = () => {
+    const request = new Event('checkout:refresh', { cancelable: true });
+    if (checkoutDeliveryForm && !checkoutDeliveryForm.dispatchEvent(request)) {
+        marketSaving = false;
+        return;
+    }
     if (location.href === checkoutUrl) window.location.reload();
     else window.location.replace(checkoutUrl);
 };
@@ -1406,12 +1412,7 @@ initializeProductInteractions();
 const shippingCalculator = document.querySelector('[data-shipping-calculator]');
 if (shippingCalculator) {
     const cityInputs = [...shippingCalculator.querySelectorAll('[data-shipping-city]')];
-    const amount = shippingCalculator.querySelector('[data-shipping-amount]');
     const totals = shippingCalculator.querySelectorAll('[data-checkout-total]');
-    const message = shippingCalculator.querySelector('[data-shipping-message]');
-    const subtotal = Number(shippingCalculator.dataset.subtotal || 0);
-    const standardFee = Number(shippingCalculator.dataset.shippingFee || 0);
-    const threshold = Number(shippingCalculator.dataset.freeThreshold || 0);
     const currency = shippingCalculator.dataset.currency || 'MAD';
     const marketDelivery = shippingCalculator.hasAttribute('data-delivery-root');
     const precision = marketDelivery && currency === 'OMR' ? 3 : 2;
@@ -1422,30 +1423,35 @@ if (shippingCalculator) {
         .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .trim()
         .replace(/\s+/g, ' ');
-    const freeCities = JSON.parse(shippingCalculator.dataset.freeCities || '[]').map(normalizeCity);
     const money = (value) => Number(value).toFixed(precision) + ' ' + currency;
 
     const updateShipping = () => {
+        const { subtotal, shippingFee, freeThreshold, freeCities } = shippingCalculator.dataset;
+        const subtotalValue = Number(subtotal || 0);
+        const standardFee = Number(shippingFee || 0);
+        const threshold = Number(freeThreshold || 0);
+        const amount = shippingCalculator.querySelector('[data-shipping-amount]');
+        const message = shippingCalculator.querySelector('[data-shipping-message]');
         const cityInput = cityInputs.find((input) => !input.disabled);
-        const cityIsFree = freeCities.includes(normalizeCity(cityInput?.value));
-        const thresholdReached = threshold > 0 && subtotal >= threshold;
+        const cityIsFree = JSON.parse(freeCities || '[]').map(normalizeCity).includes(normalizeCity(cityInput?.value));
+        const thresholdReached = threshold > 0 && subtotalValue >= threshold;
         const isFree = cityIsFree || thresholdReached || standardFee <= 0;
         const fee = isFree ? 0 : standardFee;
         const selectedMethod = checkoutForm?.querySelector('[name="payment_method"]:checked')?.value;
         const paymentFee = checkoutPaymentFee(selectedMethod);
-        shippingCalculator.dataset.baseTotal = (subtotal + fee).toFixed(precision);
-        shippingCalculator.dataset.currentTotal = (subtotal + fee + paymentFee).toFixed(precision);
+        shippingCalculator.dataset.baseTotal = (subtotalValue + fee).toFixed(precision);
+        shippingCalculator.dataset.currentTotal = (subtotalValue + fee + paymentFee).toFixed(precision);
         const tabbyDetails = shippingCalculator.querySelector('[data-tabby-checkout-details]');
         if (tabbyDetails) tabbyDetails.hidden = selectedMethod !== 'tabby';
         const tabbyCard = shippingCalculator.querySelector('[data-tabby-snippet="card"]');
         if (tabbyCard) {
-            tabbyCard.dataset.price = (subtotal + fee + checkoutPaymentFee('tabby')).toFixed(2);
+            tabbyCard.dataset.price = (subtotalValue + fee + checkoutPaymentFee('tabby')).toFixed(2);
             tabbyCard.hidden = selectedMethod !== 'tabby';
             if (!tabbyCard.hidden) renderTabbySnippet(tabbyCard);
         }
 
         if (amount) amount.textContent = isFree ? shippingCalculator.dataset.freeLabel : money(fee);
-        totals.forEach((total) => { total.textContent = money(subtotal + fee + paymentFee); });
+        totals.forEach((total) => { total.textContent = money(subtotalValue + fee + paymentFee); });
         shippingCalculator.querySelectorAll('[data-payment-fee-row]').forEach((element) => { element.hidden = element.dataset.paymentFeeRow !== selectedMethod; });
         shippingCalculator.querySelectorAll('[data-payment-fee-notice]').forEach((element) => {
             element.hidden = element.closest('.payment-choice')?.querySelector('[name="payment_method"]')?.value !== selectedMethod;
@@ -1455,7 +1461,7 @@ if (shippingCalculator) {
             let shippingMessage = '';
             if (cityIsFree) shippingMessage = shippingCalculator.dataset.messageCity;
             else if (thresholdReached || standardFee <= 0) shippingMessage = shippingCalculator.dataset.messageThreshold;
-            else if (threshold > subtotal) shippingMessage = shippingCalculator.dataset.messageRemaining.replace(':amount', money(threshold - subtotal));
+            else if (threshold > subtotalValue) shippingMessage = shippingCalculator.dataset.messageRemaining.replace(':amount', money(threshold - subtotalValue));
             message.textContent = shippingMessage;
             message.hidden = shippingMessage === '';
         }
@@ -1466,6 +1472,7 @@ if (shippingCalculator) {
         cityInput.addEventListener('change', updateShipping);
     });
     checkoutForm?.querySelectorAll('[name="payment_method"]').forEach((radio) => radio.addEventListener('change', updateShipping));
+    shippingCalculator.addEventListener('checkout:quote-refreshed', updateShipping);
     updateShipping();
 }
 

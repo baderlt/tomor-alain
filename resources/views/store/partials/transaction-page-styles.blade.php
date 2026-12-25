@@ -5,6 +5,8 @@
     .storefront .checkout-form{min-width:0;padding:36px;border:1px solid #e5ded2;border-radius:24px;background:#fff;box-shadow:0 20px 60px rgba(42,32,16,.075)}
     .storefront .checkout-form h1{margin-bottom:28px;font-size:clamp(1.8rem,3vw,2.7rem)}.storefront .checkout-form h3{display:flex;align-items:center;gap:10px;margin:32px 0 15px;font-size:1.18rem}.storefront .checkout-form h3::after{height:1px;flex:1;background:#eee7dc;content:""}
     .storefront .checkout-payment-notice{margin:0 0 20px;padding:14px 16px;border:1px solid #e9d6a8;border-radius:14px;background:#fff9ec;color:#704c13;font-weight:700;line-height:1.6}
+    .storefront [data-delivery-refresh]:not([hidden]){display:block;width:fit-content;margin-top:6px;text-decoration:underline;text-underline-offset:3px}
+    .storefront .checkout-submit-bar .btn[aria-busy="true"]::before{content:"";width:1em;height:1em;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:store-spin .75s linear infinite}
     .storefront .tabby-checkout-details{grid-column:1/-1;min-width:0;padding:18px;border:1px solid #bde9ca;border-radius:16px;background:#f5fff7}
     .storefront .tabby-checkout-details[hidden]{display:none}
     .storefront .tabby-checkout-details h4{margin:0 0 5px;color:#164b2c;font-size:1rem}

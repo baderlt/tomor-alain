@@ -144,6 +144,34 @@ final class MarketOrderReview
         return $this->receipt($order, !$new, includeImages: ! $r->expectsJson());
     }
 
+    /** Restore an authenticated, uncommitted draft after the final submission detects a stale review. */
+    public function recoverDraft(Request $r): ?array
+    {
+        $body = $r->request->all();
+        $token = $body['order_review'] ?? null;
+        $key = $body['idempotency_key'] ?? null;
+        if (! is_string($token) || strlen($token) > 40000 || ! is_string($key) || ! Str::isUuid($key)
+            || $r->getQueryString() !== null || $r->allFiles() !== []
+            || array_diff(array_keys($body), ['_token', 'storefront_market', 'cart_revision', 'idempotency_key', 'order_review', 'payment_method'])) {
+            return null;
+        }
+        try {
+            $review = json_decode(Crypt::decryptString($token), true, 32, JSON_THROW_ON_ERROR);
+            if (! is_array($review) || ($review['v'] ?? null) !== 1 || ($review['owner'] ?? null) !== $this->owner($r)
+                || ($review['key'] ?? null) !== $key || ($review['code'] ?? null) !== ($body['storefront_market'] ?? null)
+                || ($review['method'] ?? null) !== ($body['payment_method'] ?? null)
+                || ($review['revision'] ?? null) !== ($body['cart_revision'] ?? null)
+                || ! is_array($review['details'] ?? null) || now()->timestamp >= ($review['until'] ?? 0)
+                || $this->writer->existing($key, $this->owner($r), $this->mac($token))) {
+                return null;
+            }
+        } catch (DecryptException|\JsonException|DomainException) {
+            return null;
+        }
+
+        return $review['details'] + ['delivery_country' => $review['code'], 'payment_method' => $review['method']];
+    }
+
     public function receipt(Order $order, bool $replayed = false, bool $includeImages = false): array
     {
         $s=$order->market_order_snapshot;

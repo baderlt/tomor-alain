@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Storefront\MarketCheckout;
 use App\Services\Storefront\MarketOrderReview;
 use App\Services\Storefront\MarketOrderWriter;
 use DomainException;
@@ -18,6 +19,9 @@ final class MarketOrderController
         try {
             $receipt=$review->submit($request);
         } catch (DomainException|ValidationException) {
+            if (! $request->expectsJson() && ($draft = $review->recoverDraft($request)) !== null) {
+                return app(MarketDeliveryController::class)->refreshedCheckout($request, app(MarketCheckout::class), $draft);
+            }
             return $request->expectsJson()
                 ? response()->json(['code'=>'market_order_changed','message'=>__('store-order-preview.stale_note')],409,$headers)
                 : response()->view('store.market-order-conflict',[],409,$headers);

@@ -19,7 +19,8 @@
         if (! $marketOrderPreview) {
             $paymentMethods = ($legacyDeliveryCod ?? false) ? collect([(object) ['code' => 'cod']]) : collect();
         }
-        $selectedPaymentMethod = $paymentMethods->first()?->code;
+        $selectedPaymentMethod = $paymentMethods->contains('code', $deliveryDraftPayment ?? null)
+            ? $deliveryDraftPayment : $paymentMethods->first()?->code;
         $paymentAvailability = $paymentMethods->mapWithKeys(fn ($method) => [$method->code => ['available' => true, 'reason' => null]]);
     }
 @endphp
@@ -45,7 +46,8 @@
 @php($selectedPaymentFee = $paymentFees[$selectedPaymentMethod] ?? 0)
 <section class="section container checkout-layout"
     @if($deliveryCheckout)
-    data-shipping-calculator data-delivery-root data-current="{{ $marketCode }}"
+    data-shipping-calculator data-delivery-root data-current="{{ $marketCode }}" data-quote-revision="{{ $marketCartRevision }}"
+    data-current-total="{{ $marketCartQuote['total'] }}"
     data-subtotal="{{ $subtotal }}" data-shipping-fee="{{ $shipping['standard_fee'] }}"
     data-free-threshold="{{ $shipping['threshold'] }}" data-free-cities="{{ json_encode($shipping['city_names']) }}"
     data-currency="{{ $marketCurrency }}" data-free-label="{{ __('store.free_shipping') }}"
@@ -72,15 +74,23 @@
         data-delivery-review-form data-confirm-url="{{ route('checkout.delivery.country') }}"
         data-order-url="{{ route($marketOrderPreview ? 'checkout.market.order' : 'checkout.store') }}"
         data-checkout-url="{{ route('checkout.create') }}"
+        data-refresh-url="{{ route('checkout.delivery.refresh') }}"
+        @if($deliveryRefresh ?? false) data-delivery-refreshed @endif
         @if($hasDeliveryPin && request()->routeIs('checkout.delivery.country')) data-map-country-return @endif
         data-confirm-point="{{ __('store-delivery.confirm_point') }}" data-unavailable="{{ __('store.payment_unavailable') }}"
+        data-review-retry="{{ __('store-delivery.review_retry') }}" data-draft-changed="{{ __('store-delivery.changed_draft') }}"
+        data-total-updated="{{ __('store-delivery.total_updated', ['total' => ':total']) }}"
+        data-cart-review="{{ __('store-cart-market.requires_review') }}"
         data-changed="{{ __('store-market.cart_changed') }}" data-confirmed="{{ (int) $deliveryConfirmed }}">
         @csrf @include('partials.market-cart-marker')
         <input type="hidden" name="delivery_country" value="{{ $marketCode }}">
         <input type="hidden" name="latitude" value="{{ $delivery['latitude'] }}"><input type="hidden" name="longitude" value="{{ $delivery['longitude'] }}">
 
         @if(filled($delivery['postal_code']))<input type="hidden" name="postal_code" value="{{ $delivery['postal_code'] }}">@endif
-        <div class="checkout-payment-notice" role="alert" data-delivery-error hidden></div>
+        <div class="checkout-payment-notice" role="alert" data-delivery-error hidden>
+            <span data-delivery-error-text></span>
+            <a href="{{ route('cart.index') }}" data-delivery-refresh hidden>{{ __('store-cart-market.back_to_cart') }}</a>
+        </div>
     @else
     <form class="checkout-form" id="checkout-order-form" method="POST" action="{{ \App\Support\MarketLinks::route('checkout.store') }}" data-safe-submit>
         @csrf @include('partials.market-cart-marker')
@@ -91,6 +101,11 @@
         <h1>{{ __('store.checkout') }}</h1>
         @if($deliveryCheckout && session('delivery_country_conflict'))
             <div class="checkout-payment-notice" role="alert" data-delivery-country-conflict>{{ __('store-market.cart_changed') }}</div>
+        @endif
+        @if($deliveryRefreshCountryChanged ?? false)
+            <div class="checkout-payment-notice" role="status">{{ __('store-delivery.country_updated') }}</div>
+        @elseif($deliveryRefresh ?? false)
+            <div class="checkout-payment-notice" role="status">{{ __('store-delivery.updated_checkout') }}</div>
         @endif
         @if(!$deliveryCheckout && session('tabby_checkout_message'))
             <div class="checkout-payment-notice" role="alert">{{ session('tabby_checkout_message') }}</div>
@@ -316,7 +331,7 @@
         @endunless
     </form>
     <div class="checkout-sidebar">
-        <aside class="order-box">
+        <aside class="order-box" @if($deliveryCheckout) data-delivery-summary @endif>
             <h2>{{ __('store.order_summary') }}</h2>
             @foreach($items as $item)
                 @php($imagePath = $item['variant']?->image ?: $item['product']->primaryImage?->path)

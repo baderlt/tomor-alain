@@ -21,7 +21,7 @@ async function verifyMarket(browser, { country, locale, width, method, phone, co
             if (url.pathname === '/checkout/delivery/review') {
                 return new Promise(resolve => setTimeout(resolve, 330)).then(() => route.continue());
             }
-            if (/^\/(cart\/phase12-dates|storefront\/country|checkout\/delivery\/(country|review))$/.test(url.pathname)) {
+            if (/^\/(cart\/phase12-dates|storefront\/country|checkout\/delivery\/(country|review|refresh))$/.test(url.pathname)) {
                 return route.continue();
             }
             return route.abort();
@@ -84,7 +84,11 @@ async function verifyMarket(browser, { country, locale, width, method, phone, co
         const submit = page.locator('button[form="checkout-order-form"][type="submit"]');
         const review = () => page.waitForResponse(response => new URL(response.url()).pathname === '/checkout/delivery/review');
         await field.fill('123');
-        const [invalid] = await Promise.all([review(), submit.click(), loading.waitFor({state:'visible'})]);
+        const [invalid] = await Promise.all([
+            review(), submit.click(),
+            page.waitForFunction(() => document.querySelector('button[form="checkout-order-form"]').getAttribute('aria-busy') === 'true'
+                && document.querySelector('.storefront-progress-cover').hidden),
+        ]);
         assert.equal(invalid.status(), 422);
         await page.locator('[data-delivery-error]').waitFor({ state: 'visible' });
         await loading.waitFor({state:'hidden'});
@@ -93,6 +97,50 @@ async function verifyMarket(browser, { country, locale, width, method, phone, co
         assert.equal(orderRequests, 0);
 
         await field.fill(phone);
+        if (country === 'AE') {
+            const target = base + '/checkout/delivery/review';
+            const warning = page.locator('[data-delivery-error]');
+            const text = warning.locator('[data-delivery-error-text]');
+            const refresh = warning.locator('[data-delivery-refresh]');
+
+            await page.route(target, route => route.fulfill({
+                status: 409, json: {code:'market_cart_changed'},
+            }), {times:1});
+            const freshPage = page.waitForResponse(response => response.request().method() === 'GET' && response.url() === base + '/checkout');
+            await submit.click();
+            assert((await freshPage).ok());
+            await dialog.waitFor({state:'visible'});
+            assert.equal(await field.inputValue(), phone);
+            assert.equal(await page.locator('#checkout-order-form [name="address"]').inputValue(), 'Fixture Street, Building 12');
+            await dialog.locator('[data-phone-review-close]').click();
+            await page.waitForFunction(() => !document.querySelector('button[form="checkout-order-form"]').disabled);
+            assert.equal(orderRequests, 0);
+
+            await page.route(target, route => route.fulfill({status:503, body:'Unavailable'}), {times:1});
+            await Promise.all([review(), submit.click()]);
+            await page.getByText('تعذّرت مراجعة تفاصيل الطلب. حاول مرة أخرى.', {exact:true}).waitFor();
+            assert.equal(await refresh.isVisible(), false);
+
+            const changed = await context.request.post(base + '/cart/phase12-dates', {
+                form: await page.locator('#checkout-order-form').evaluate(form => ({
+                    _token:form.elements._token.value, storefront_market:form.elements.storefront_market.value, cart_revision:form.elements.cart_revision.value,
+                    quantity:'1',
+                })), headers:{Accept:'application/json'},
+            });
+            assert(changed.ok());
+            const fresh = page.waitForResponse(response => response.request().method() === 'GET' && response.url() === base + '/checkout');
+            await submit.click();
+            assert((await fresh).ok());
+            await page.waitForFunction(() => document.querySelector('[data-delivery-error-text]').textContent.includes('تحدّث مجموع الطلب'));
+            const total = await page.locator('[data-delivery-root]').getAttribute('data-current-total');
+            await page.getByText(`تحدّث مجموع الطلب إلى ${total} AED. راجع المبلغ واضغط «تأكيد الطلب» مجدداً.`, {exact:true}).waitFor();
+            assert.equal(await refresh.isVisible(), false);
+            assert.equal(await dialog.isVisible(), false);
+            assert.equal(orderRequests, 0);
+            assert.equal(await field.inputValue(), phone);
+            assert.equal(await page.locator('#checkout-order-form [name="address"]').inputValue(), 'Fixture Street, Building 12');
+            assert.match(await page.locator('[data-delivery-summary] .summary-item-copy').first().innerText(), /× 2/);
+        }
         const [first] = await Promise.all([review(), submit.click()]);
         assert.equal(first.status(), 200);
         await dialog.waitFor({ state: 'visible' });
@@ -121,9 +169,33 @@ async function verifyMarket(browser, { country, locale, width, method, phone, co
         await page.waitForFunction(() => document.activeElement === document.querySelector('button[form="checkout-order-form"][type="submit"]'));
         assert.equal(orderRequests, 0);
 
-        const [reviewed] = await Promise.all([review(), submit.click()]);
-        const data = await reviewed.json();
+        let [reviewed] = await Promise.all([review(), submit.click()]);
+        let data = await reviewed.json();
         await dialog.waitFor({ state: 'visible' });
+        if (country === 'OM') {
+            const marker = await page.locator('#checkout-order-form').evaluate(form => ({
+                _token:form.elements._token.value, storefront_market:form.elements.storefront_market.value, cart_revision:form.elements.cart_revision.value,
+            }));
+            const selected = await context.request.post(base + '/storefront/country', {
+                form:{...marker, country:'QA', confirm_change:'1'}, headers:{Accept:'application/json'},
+            });
+            assert.equal(selected.status(), 204);
+            await page.locator('[data-delivery-review-form]').evaluate(form =>
+                form.dispatchEvent(new Event('checkout:refresh', {cancelable:true})));
+            await dialog.locator('[data-phone-review-confirm]').click();
+            await page.getByText('The cart’s delivery country changed.', {exact:false}).waitFor();
+            assert.equal(await page.locator('body').getAttribute('data-market-code'), 'QA');
+            assert.equal(await field.inputValue(), corrected);
+            assert.equal(await page.locator('[name=contact_country]').inputValue(), 'OM');
+            assert.equal(await city.inputValue(), '');
+            assert.equal(await page.locator('#checkout-order-form [name="address"]').inputValue(), 'Fixture Street, Building 12');
+            assert.equal(orderRequests, 0);
+            await city.fill('Doha');
+            [reviewed] = await Promise.all([review(), submit.click()]);
+            data = await reviewed.json();
+            assert.equal(data.country, 'QA');
+            await dialog.waitFor({state:'visible'});
+        }
         assert.equal(await number.innerText(), displayed);
         assert.equal(data.normalized_phone, normalized);
         const [order] = await Promise.all([
