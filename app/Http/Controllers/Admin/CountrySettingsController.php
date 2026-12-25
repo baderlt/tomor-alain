@@ -8,6 +8,7 @@ use App\Models\Country;
 use App\Models\NotificationChannel;
 use App\Models\PaymentMethod;
 use App\Models\Setting;
+use App\Services\Notifications\StagingTwilioTransport;
 use App\Services\Payments\TabbyService;
 use App\Services\Payments\TamaraService;
 use App\Services\ShippingService;
@@ -34,11 +35,14 @@ class CountrySettingsController extends Controller
 
         $legacyCurrency = $defaults ? Setting::currencyCode() : null;
         $useLegacyAmounts = $defaults && $legacyCurrency === $country->currency;
+        $managedRecipient = StagingTwilioTransport::selected();
 
         return view('admin.settings.countries', [
             'countries' => $countries,
             'country' => $country,
             'settings' => $settings,
+            'managedRecipient' => $managedRecipient,
+            'approvedRecipient' => $managedRecipient ? StagingTwilioTransport::approvedRecipient($country->code) : null,
             'savedCredentials' => $savedCredentials,
             'defaults' => $defaults,
             'legacyCurrencyMismatch' => $defaults && ! $useLegacyAmounts ? $legacyCurrency : null,
@@ -63,7 +67,9 @@ class CountrySettingsController extends Controller
                 $settings[$provider.'_enabled'] = $request->boolean($provider.'_enabled');
             }
             $settings['myfatoorah_environment'] = $data['myfatoorah_environment'] ?? $settings['myfatoorah_environment'] ?? 'test';
-            $settings['twilio_to'] = $data['twilio_to'] ?? null;
+            if (! StagingTwilioTransport::selected()) {
+                $settings['twilio_to'] = $data['twilio_to'] ?? null;
+            }
             $active = $request->boolean('is_active');
             if ($active) {
                 $this->validateActivation($current, $settings);

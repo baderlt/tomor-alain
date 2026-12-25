@@ -43,12 +43,20 @@
         @unless(config('app.multi_country'))<p class="country-note">{{ __('admin.country_offline') }}</p>@endunless
         @if($defaults)<p>{{ __('admin.country_legacy') }}</p>@endif
         @if($legacyCurrencyMismatch)<p class="country-note">{{ __('admin.country_legacy_currency', ['currency' => $legacyCurrencyMismatch]) }}</p>@endif
-        @unless($uae)<p>{{ __('admin.country_activation_help') }}</p>@endunless
+        @if(!$uae && !$managedRecipient)<p>{{ __('admin.country_activation_help') }}</p>@endif
         <div class="form-grid">
             <label>{{ __('admin.twilio_admin_whatsapp_to') }}
-                <input type="tel" dir="ltr" name="twilio_to" value="{{ $settings['twilio_to'] ?? '' }}" placeholder="{{ $country->phone_prefix }}" autocomplete="off" aria-describedby="market-recipient-format market-recipient-scope" @if($errors->has('twilio_to')) aria-invalid="true" @endif>
-                <small id="market-recipient-format">{{ __('admin.country_phone_help', ['prefix' => $country->phone_prefix]) }}</small>
-                <small id="market-recipient-scope">{{ __('market-notification-preview.recipient_help', ['country' => $name]) }}</small>
+                @if($managedRecipient)
+                    <input type="tel" dir="ltr" value="{{ $approvedRecipient }}" readonly data-approved-whatsapp-recipient aria-describedby="market-recipient-scope">
+                    <small id="market-recipient-scope">{{ __('market-notification-preview.'.($approvedRecipient ? 'approved_recipient_managed' : 'approved_recipient_missing')) }}</small>
+                    @if(array_key_exists('twilio_enabled', $settings) && $settings['twilio_enabled'] !== true)
+                        <small class="field-error">{{ __('market-notification-preview.approved_recipient_paused') }}</small>
+                    @endif
+                @else
+                    <input type="tel" dir="ltr" name="twilio_to" value="{{ $settings['twilio_to'] ?? '' }}" placeholder="{{ $country->phone_prefix }}" autocomplete="off" aria-describedby="market-recipient-format market-recipient-scope" @if($errors->has('twilio_to')) aria-invalid="true" @endif>
+                    <small id="market-recipient-format">{{ __('admin.country_phone_help', ['prefix' => $country->phone_prefix]) }}</small>
+                    <small id="market-recipient-scope">{{ __('market-notification-preview.recipient_help', ['country' => $name]) }}</small>
+                @endif
                 @error('twilio_to')<small class="field-error">{{ $message }}</small>@enderror
             </label>
             @unless($uae)

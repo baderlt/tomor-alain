@@ -24,16 +24,20 @@ final class MarketWhatsAppPayload
         return self::facts($order)['delivery_country'] ?? null;
     }
 
-    /** P2 country-specific configured admin, NEVER the customer. Deactivating new sales does not reroute old orders. */
-    public static function recipient(#[SensitiveParameter] Country $country): ?string
+    /** Resolve the administrator for the event's frozen transport and country. */
+    public static function recipient(#[SensitiveParameter] Country $country, ?string $transport = null): ?string
     {
         $cc=$country->code;
         if (!is_string($cc) || !isset(self::MARKETS[$cc]) || !array_key_exists('checkout_settings',$country->getAttributes())) {
             return null;
         }
         try { $settings=$country->checkout_settings; } catch (DecryptException) { return null; }
-        if (!is_array($settings) || (array_key_exists('twilio_enabled',$settings) && $settings['twilio_enabled']!==true)) {
+        if (($settings !== null && ! is_array($settings))
+            || (is_array($settings) && array_key_exists('twilio_enabled', $settings) && $settings['twilio_enabled'] !== true)) {
             return null;
+        }
+        if ($transport === StagingTwilioTransport::MODE) {
+            return StagingTwilioTransport::approvedRecipient($cc);
         }
         $recipient=$settings['twilio_to'] ?? null;
         return self::validRecipient($cc,$recipient) ? $recipient : null;

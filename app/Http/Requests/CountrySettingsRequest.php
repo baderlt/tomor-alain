@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Country;
+use App\Services\Notifications\StagingTwilioTransport;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -32,7 +33,9 @@ class CountrySettingsRequest extends FormRequest
             'free_shipping_threshold' => ['nullable', ...$money],
             'free_shipping_cities' => ['nullable', 'string', 'max:3000'],
             'exchange_rate' => [Rule::prohibitedIf($default), 'nullable', 'numeric', 'decimal:0,8', 'min:0.00000001', 'max:99999999.99999999'],
-            'twilio_to' => [$required, 'string', 'regex:'.$phone],
+            'twilio_to' => StagingTwilioTransport::selected()
+                ? ['missing']
+                : [$required, 'string', 'regex:'.$phone],
             'cod_enabled' => ['required', 'boolean'],
             'myfatoorah_enabled' => ['required', 'boolean'],
             'myfatoorah_environment' => [Rule::requiredIf($this->boolean('myfatoorah_enabled')), 'nullable', Rule::in(['test', 'live'])],
@@ -61,6 +64,7 @@ class CountrySettingsRequest extends FormRequest
             'free_shipping_threshold.decimal' => __('admin.country_decimal', ['digits' => $this->route('country')->shippingScale()]),
             'exchange_rate.decimal' => __('admin.country_decimal', ['digits' => 8]),
             'twilio_to.regex' => __('admin.country_phone_help', ['prefix' => $this->route('country')->phone_prefix]),
+            'twilio_to.missing' => __('market-notification-preview.approved_recipient_managed'),
             'is_active.accepted' => __('admin.country_default_required'),
         ];
     }

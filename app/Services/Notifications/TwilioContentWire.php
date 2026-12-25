@@ -51,10 +51,10 @@ final class TwilioContentWire
     }
 
     /** Routing derives from the saved market only. The protected route fingerprint must still match the queued binding. */
-    public function request(#[SensitiveParameter] Country $market,#[SensitiveParameter] array $message,string $routeFingerprint, #[SensitiveParameter] ?Order $order = null): array
+    public function request(#[SensitiveParameter] Country $market,#[SensitiveParameter] array $message,string $routeFingerprint, #[SensitiveParameter] ?Order $order = null, ?string $transport = null): array
     {
         $code=$market->code;
-        $recipient=MarketWhatsAppPayload::recipient($market);
+        $recipient=MarketWhatsAppPayload::recipient($market, $transport);
         self::check(is_string($code) && $recipient!==null && ($message['country']??null)===$code
             && hash_equals(MarketWhatsAppPayload::recipientFingerprint($code,$recipient),$routeFingerprint));
         $cc=['AE'=>['AED',2],'QA'=>['QAR',2],'OM'=>['OMR',3]][$code];

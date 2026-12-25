@@ -82,10 +82,9 @@ final class MarketNoticeDelivery
                         || $code !== $order->delivery_country_code || $row->currency !== $order->currency) {
                         return $this->finish($row, 'blocked', 'invalid_destination');
                     }
-                    // No session, IP, billing number or default-country fallback. Check the actual
-                    // market's saved recipient again while its row is locked against configuration edits.
+                    // Resolve only the order country and original transport under the country row lock.
                     $country = Country::whereKey($code)->sharedLock()->first(['code','currency','checkout_settings']);
-                    $recipient = $country && $country->currency === $row->currency ? MarketWhatsAppPayload::recipient($country) : null;
+                    $recipient = $country && $country->currency === $row->currency ? MarketWhatsAppPayload::recipient($country, $row->transport) : null;
                     if (!$recipient || !is_string($row->recipient_fingerprint)
                         || !preg_match('/\A[a-f0-9]{64}\z/', $row->recipient_fingerprint)) {
                         return $this->finish($row, 'blocked', 'recipient_unavailable');

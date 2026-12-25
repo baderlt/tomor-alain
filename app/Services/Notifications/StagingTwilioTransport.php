@@ -22,6 +22,13 @@ final class StagingTwilioTransport
             && config('market_twilio.enabled') === true;
     }
 
+    public static function approvedRecipient(string $code): ?string
+    {
+        $number = config('market_twilio.recipients.'.$code);
+
+        return MarketWhatsAppPayload::validRecipient($code, $number) ? $number : null;
+    }
+
     private function profile(): array
     {
         if (!self::selected()) {throw new DomainException('Regional transport disabled.');}
@@ -40,18 +47,16 @@ final class StagingTwilioTransport
 
     public function prepare(#[\SensitiveParameter] Country $country, #[\SensitiveParameter] array $payload, string $fingerprint, #[\SensitiveParameter] Order $order): array
     {
-        $recipient = MarketWhatsAppPayload::recipient($country);
         $schema = config('market_twilio.schema');
-        if (!$recipient || config('market_twilio.recipients.'.$country->code) !== $recipient
-            || !in_array($schema, [TwilioContentWire::SCHEMA, TwilioContentWire::STORE_TEMPLATES], true)) {
-            throw new DomainException('Regional destination/template not approved.');
+        if (!in_array($schema, [TwilioContentWire::SCHEMA, TwilioContentWire::STORE_TEMPLATES], true)) {
+            throw new DomainException('Regional template not approved.');
         }
         [$account,$token,$sender]=$this->profile();
         $failure = $schema === TwilioContentWire::STORE_TEMPLATES
             && in_array($payload['payment_status'], ['attempt_failed', 'attempt_cancelled'], true);
         $wire=new TwilioContentWire($account,$token,$sender,['content_sid'=>config($failure ? 'market_twilio.failure_template' : 'market_twilio.template'),
             'schema'=>$schema,'slots'=>TwilioContentWire::slots($schema, $failure),'reviewed'=>true], $failure);
-        return [$wire,$wire->request($country,$payload,$fingerprint,$order),$account];
+        return [$wire,$wire->request($country,$payload,$fingerprint,$order,transport: self::MODE),$account];
     }
 
     private static function outsideTransaction(): void

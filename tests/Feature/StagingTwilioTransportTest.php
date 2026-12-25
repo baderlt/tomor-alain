@@ -179,7 +179,42 @@ final class StagingTwilioTransportTest extends TestCase
     {
         config(['market_twilio.recipients.OM'=>self::RECIPIENT['AE']]);
         $this->place('OM');$row=Notice::sole();$this->work($row);
-        $this->assertSame('blocked',$row->fresh()->status);Http::assertNothingSent();
+        $this->assertSame('blocked',$row->fresh()->status);
+        $this->assertSame('recipient_missing', $row->fresh()->last_error_code);
+        Http::assertNothingSent();
+    }
+
+    public function test_worker_uses_the_approved_recipient_even_when_the_stored_number_is_different(): void
+    {
+        $country = Country::findOrFail('OM');
+        $country->forceFill(['checkout_settings' => array_replace($country->checkout_settings, ['twilio_to' => '+96892123454'])])->save();
+        $this->place('OM');
+        $row = Notice::sole();
+        $to = 'whatsapp:'.self::RECIPIENT['OM'];
+        Http::fake(function ($request) use ($to) {
+            $this->assertSame($to, $request['To']);
+
+            return Http::response([
+                'sid' => 'MM'.str_repeat('3', 32), 'account_sid' => 'AC'.str_repeat('1', 32),
+                'from' => 'whatsapp:+15555550100', 'to' => $to, 'status' => 'queued',
+            ], 201);
+        });
+
+        $this->work($row);
+        $this->assertSame('accepted', $row->fresh()->status);
+        Http::assertSentCount(1);
+    }
+
+    public function test_changed_approval_does_not_reroute_a_queued_notification(): void
+    {
+        $this->place('OM');
+        $row = Notice::sole();
+        config(['market_twilio.recipients.OM' => '+96892123454']);
+
+        $this->work($row);
+        $this->assertSame('blocked', $row->fresh()->status);
+        $this->assertSame('recipient_changed', $row->fresh()->last_error_code);
+        Http::assertNothingSent();
     }
 
     public function test_activating_does_not_send_already_queued_simulations(): void

@@ -7,6 +7,7 @@ use App\Models\Country;
 use App\Models\MarketNotificationOutbox;
 use App\Models\Order;
 use App\Services\Notifications\MarketWhatsAppPayload;
+use App\Services\Notifications\StagingTwilioTransport;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -42,16 +43,16 @@ final class MarketNotifications
             $initial=$o->payment_method==='cod' ? 'order_confirmed' : 'myfatoorah_pending_review';
             if (!self::eventExists($o,$event)) {return null;}
             $country=Country::whereKey($code)->sharedLock()->first(['code','currency','checkout_settings','is_active']);
-            $number=$country && $country->currency===$o->currency ? MarketWhatsAppPayload::recipient($country) : null;
+            $base=$event===$initial ? null : (clone $records)->where('event_key',$initial)->lockForUpdate()->first();
+            $transport=$event===$initial
+                ? (StagingTwilioTransport::selected() && filled(config('market_twilio.recipients.'.$code)) ? StagingTwilioTransport::MODE : null)
+                : $base?->transport;
+            $number=$country && $country->currency===$o->currency ? MarketWhatsAppPayload::recipient($country, $transport) : null;
             $finger=$number===null ? null : MarketWhatsAppPayload::recipientFingerprint($code,$number);
             $reason=null;
-            $transport=\App\Services\Notifications\StagingTwilioTransport::selected() && filled(config('market_twilio.recipients.'.$code))
-                ? \App\Services\Notifications\StagingTwilioTransport::MODE : null;
             if ($event===$initial) {
                 if ($finger===null) {$reason='recipient_missing';}
             } else {
-                $base=(clone $records)->where('event_key',$initial)->lockForUpdate()->first();
-                $transport=$base?->transport; // Never promote an order that began as a simulation.
                 $current=$finger;
                 $finger=$base?->recipient_fingerprint;
                 if (!$base || !$finger || $current===null) {$reason='recipient_missing';}
@@ -97,8 +98,8 @@ final class MarketNotifications
         $code=MarketWhatsAppPayload::destination($o);
         $rows=MarketNotificationOutbox::where('order_id',$o->id)->where('channel',self::CHANNEL)->orderBy('id')->get();
         $country=Country::whereKey($code)->first(['code','currency','checkout_settings','is_active']);
-        $number=$country && $country->currency===$o->currency ? MarketWhatsAppPayload::recipient($country) : null;
         $anchor=$rows->firstWhere('event_key',$o->payment_method==='cod'?'order_confirmed':'myfatoorah_pending_review');
+        $number=$country && $country->currency===$o->currency ? MarketWhatsAppPayload::recipient($country, $anchor?->transport) : null;
         $masked=null;
         if ($number && $anchor?->recipient_fingerprint && hash_equals($anchor->recipient_fingerprint,MarketWhatsAppPayload::recipientFingerprint($code,$number))) {
             $masked=substr($number,0,4).' •••• '.substr($number,-2);

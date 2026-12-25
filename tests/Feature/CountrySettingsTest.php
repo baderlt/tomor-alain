@@ -67,6 +67,46 @@ class CountrySettingsTest extends TestCase
         $this->get(route('admin.settings.edit'))->assertOk()->assertSee(route('admin.countries.edit'), false);
     }
 
+    public function test_approved_recipients_are_read_only_while_staging_sending_is_enabled(): void
+    {
+        $this->admin();
+        config([
+            'app.multi_country' => true,
+            'storefront_country.catalog_preview' => true,
+            'storefront_country.cart_preview' => true,
+            'storefront_country.checkout_preview' => true,
+            'storefront_country.order_preview' => true,
+            'storefront_country.notification_preview' => true,
+            'market_twilio.enabled' => true,
+            'market_twilio.recipients' => ['AE' => '+971501234561', 'QA' => '+97433123452', 'OM' => '+96892123453'],
+        ]);
+        $stored = '+97455123456';
+        $country = Country::findOrFail('QA');
+        $country->forceFill(['checkout_settings' => ['twilio_to' => $stored, 'twilio_enabled' => false]])->save();
+
+        foreach (config('market_twilio.recipients') as $code => $recipient) {
+            $this->get(route('admin.countries.edit', $code))->assertOk()
+                ->assertSee('readonly data-approved-whatsapp-recipient', false)
+                ->assertSee($recipient)->assertDontSee('name="twilio_to"', false)->assertDontSee($stored);
+        }
+        $this->get(route('admin.countries.edit', 'QA'))->assertSee(__('market-notification-preview.approved_recipient_paused'));
+        $this->put(route('admin.countries.update', 'QA'), $this->payload(['twilio_to' => '+97455123459']))
+            ->assertSessionHasErrors('twilio_to')->assertSessionMissing('_old_input.twilio_to');
+        $payload = $this->payload(['shipping_fee' => '12']);
+        unset($payload['twilio_to']);
+        $this->put(route('admin.countries.update', 'QA'), $payload)->assertSessionHasNoErrors();
+        $this->assertSame('12.000', $country->fresh()->shipping_fee);
+        $this->assertSame($stored, $country->fresh()->checkout_settings['twilio_to']);
+        $this->assertFalse($country->fresh()->checkout_settings['twilio_enabled']);
+
+        config(['market_twilio.recipients.QA' => '+96892123453']);
+        $this->get(route('admin.countries.edit', 'QA'))
+            ->assertSee(__('market-notification-preview.approved_recipient_missing'))->assertDontSee('+96892123453');
+        config(['market_twilio.enabled' => false]);
+        $this->get(route('admin.countries.edit', 'QA'))->assertSee('name="twilio_to"', false)->assertSee($stored);
+        Http::assertNothingSent();
+    }
+
     public function test_prices_payment_and_notifications_are_isolated_and_secrets_stay_private(): void
     {
         $this->admin();
