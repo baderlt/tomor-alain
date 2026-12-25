@@ -16,15 +16,19 @@ final class StagingTwilioTransport
 {
     public const MODE = 'twilio_staging_v1';
 
+    public const RECIPIENT_KEY = 'twilio_approved_to';
+
     public static function selected(): bool
     {
         return app()->environment(['staging','testing']) && MarketNotifications::enabled()
             && config('market_twilio.enabled') === true;
     }
 
-    public static function approvedRecipient(string $code): ?string
+    public static function approvedRecipient(string $code, array $settings): ?string
     {
-        $number = config('market_twilio.recipients.'.$code);
+        $number = array_key_exists(self::RECIPIENT_KEY, $settings)
+            ? $settings[self::RECIPIENT_KEY]
+            : config('market_twilio.recipients.'.$code);
 
         return MarketWhatsAppPayload::validRecipient($code, $number) ? $number : null;
     }

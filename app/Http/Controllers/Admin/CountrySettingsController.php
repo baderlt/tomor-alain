@@ -42,7 +42,7 @@ class CountrySettingsController extends Controller
             'country' => $country,
             'settings' => $settings,
             'managedRecipient' => $managedRecipient,
-            'approvedRecipient' => $managedRecipient ? StagingTwilioTransport::approvedRecipient($country->code) : null,
+            'approvedRecipient' => $managedRecipient ? StagingTwilioTransport::approvedRecipient($country->code, $settings) : null,
             'savedCredentials' => $savedCredentials,
             'defaults' => $defaults,
             'legacyCurrencyMismatch' => $defaults && ! $useLegacyAmounts ? $legacyCurrency : null,
@@ -67,7 +67,11 @@ class CountrySettingsController extends Controller
                 $settings[$provider.'_enabled'] = $request->boolean($provider.'_enabled');
             }
             $settings['myfatoorah_environment'] = $data['myfatoorah_environment'] ?? $settings['myfatoorah_environment'] ?? 'test';
-            if (! StagingTwilioTransport::selected()) {
+            if (StagingTwilioTransport::selected()) {
+                if (filled($data[StagingTwilioTransport::RECIPIENT_KEY] ?? null)) {
+                    $settings[StagingTwilioTransport::RECIPIENT_KEY] = $data[StagingTwilioTransport::RECIPIENT_KEY];
+                }
+            } else {
                 $settings['twilio_to'] = $data['twilio_to'] ?? null;
             }
             $active = $request->boolean('is_active');

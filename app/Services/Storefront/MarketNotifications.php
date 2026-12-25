@@ -44,9 +44,12 @@ final class MarketNotifications
             if (!self::eventExists($o,$event)) {return null;}
             $country=Country::whereKey($code)->sharedLock()->first(['code','currency','checkout_settings','is_active']);
             $base=$event===$initial ? null : (clone $records)->where('event_key',$initial)->lockForUpdate()->first();
-            $transport=$event===$initial
-                ? (StagingTwilioTransport::selected() && filled(config('market_twilio.recipients.'.$code)) ? StagingTwilioTransport::MODE : null)
-                : $base?->transport;
+            $transport = $base?->transport;
+            if ($event === $initial && StagingTwilioTransport::selected()
+                && (filled(config('market_twilio.recipients.'.$code))
+                    || ($country && MarketWhatsAppPayload::recipient($country, StagingTwilioTransport::MODE) !== null))) {
+                $transport = StagingTwilioTransport::MODE;
+            }
             $number=$country && $country->currency===$o->currency ? MarketWhatsAppPayload::recipient($country, $transport) : null;
             $finger=$number===null ? null : MarketWhatsAppPayload::recipientFingerprint($code,$number);
             $reason=null;

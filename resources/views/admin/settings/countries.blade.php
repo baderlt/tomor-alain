@@ -57,7 +57,9 @@
                     <small id="market-recipient-format">{{ __('admin.country_phone_help', ['prefix' => $country->phone_prefix]) }}</small>
                     <small id="market-recipient-scope">{{ __('market-notification-preview.recipient_help', ['country' => $name]) }}</small>
                 @endif
-                @error('twilio_to')<small class="field-error">{{ $message }}</small>@enderror
+                @unless($managedRecipient)
+                    @error('twilio_to')<small class="field-error">{{ $message }}</small>@enderror
+                @endunless
             </label>
             @unless($uae)
                 <label>{{ __('admin.country_rate', ['currency' => $country->currency]) }}
@@ -65,6 +67,22 @@
                     <small>{{ __('admin.country_rate_help') }}</small>
                 </label>
             @endunless
+            @if($managedRecipient)
+                <label>{{ __('market-notification-preview.new_recipient') }}
+                    <input type="tel" dir="ltr" name="twilio_approved_to" placeholder="{{ $country->phone_prefix }}" autocomplete="off" aria-describedby="market-recipient-format market-recipient-update" @if($errors->has('twilio_approved_to')) aria-invalid="true" @endif>
+                    <small id="market-recipient-format">{{ __('admin.country_phone_help', ['prefix' => $country->phone_prefix]) }}</small>
+                    <small id="market-recipient-update">{{ __('market-notification-preview.new_recipient_help') }}</small>
+                    @error('twilio_approved_to')<small class="field-error">{{ $message }}</small>@enderror
+                    @error('twilio_to')<small class="field-error">{{ $message }}</small>@enderror
+                </label>
+                <div class="full">
+                    <label class="checkbox">
+                        <input type="checkbox" name="twilio_recipient_consent" value="1" @if($errors->has('twilio_recipient_consent')) aria-invalid="true" aria-describedby="market-recipient-consent-error" @endif>
+                        {{ __('market-notification-preview.recipient_consent') }}
+                    </label>
+                    @error('twilio_recipient_consent')<small id="market-recipient-consent-error" class="field-error">{{ $message }}</small>@enderror
+                </div>
+            @endif
         </div>
     </section>
     <section class="admin-card">

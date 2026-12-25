@@ -23,7 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn (Request $request) => route('admin.dashboard'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['country_credentials', 'twilio_to']);
+        $exceptions->dontFlash(['country_credentials', 'twilio_to', 'twilio_approved_to', 'twilio_recipient_consent']);
         $exceptions->render(function (\Illuminate\Validation\ValidationException $e, Request $r) {
             if ($r->routeIs('checkout.*') && \App\Services\Storefront\MarketCheckout::enabled()) {
                 // A final COD validation/stock change must not flash phone, address or coordinates into old input.

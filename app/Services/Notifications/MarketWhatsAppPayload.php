@@ -37,7 +37,7 @@ final class MarketWhatsAppPayload
             return null;
         }
         if ($transport === StagingTwilioTransport::MODE) {
-            return StagingTwilioTransport::approvedRecipient($cc);
+            return StagingTwilioTransport::approvedRecipient($cc, $settings ?? []);
         }
         $recipient=$settings['twilio_to'] ?? null;
         return self::validRecipient($cc,$recipient) ? $recipient : null;

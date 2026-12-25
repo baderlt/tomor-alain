@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\SimulateMarketAdminNotice;
-use App\Models\{Category,Country,MarketNotificationOutbox as Notice,NotificationChannel,Order,Product,Setting};
+use App\Models\{Category,Country,MarketNotificationOutbox as Notice,NotificationChannel,Order,Product,Setting,User};
 use App\Services\Notifications\StagingTwilioTransport;
 use App\Services\Storefront\MarketNoticeDelivery;
 use Database\Seeders\DatabaseSeeder;
@@ -209,12 +209,45 @@ final class StagingTwilioTransportTest extends TestCase
     {
         $this->place('OM');
         $row = Notice::sole();
-        config(['market_twilio.recipients.OM' => '+96892123454']);
+        $this->approveRecipientInAdmin('OM', '+96892123454');
 
         $this->work($row);
         $this->assertSame('blocked', $row->fresh()->status);
         $this->assertSame('recipient_changed', $row->fresh()->last_error_code);
         Http::assertNothingSent();
+    }
+
+    public function test_worker_uses_the_new_admin_recipient_without_an_environment_number(): void
+    {
+        config(['market_twilio.recipients.OM' => null]);
+        $replacement = '+96892123454';
+        $this->approveRecipientInAdmin('OM', $replacement);
+        $this->get(route('admin.countries.edit', 'OM'))->assertOk()->assertSee($replacement);
+        $this->place('OM');
+        $row = Notice::sole();
+        $this->assertSame(StagingTwilioTransport::MODE, $row->transport);
+        Http::fake(function ($request) use ($replacement) {
+            $this->assertSame('whatsapp:'.$replacement, $request['To']);
+
+            return Http::response([
+                'sid' => 'MM'.str_repeat('3', 32), 'account_sid' => 'AC'.str_repeat('1', 32),
+                'from' => 'whatsapp:+15555550100', 'to' => $request['To'], 'status' => 'queued',
+            ], 201);
+        });
+
+        $this->work($row);
+        $this->assertSame('accepted', $row->fresh()->status);
+        Http::assertSentCount(1);
+    }
+
+    private function approveRecipientInAdmin(string $code, string $number): void
+    {
+        $this->actingAs(User::where('is_admin', true)->firstOrFail())
+            ->put(route('admin.countries.update', $code), [
+                'is_active' => '1', 'shipping_fee' => '1.005', 'free_shipping_threshold' => '1000',
+                'cod_enabled' => '1', 'myfatoorah_enabled' => '1', 'myfatoorah_environment' => 'test',
+                'twilio_approved_to' => $number, 'twilio_recipient_consent' => '1',
+            ])->assertRedirect(route('admin.countries.edit', $code))->assertSessionHasNoErrors();
     }
 
     public function test_activating_does_not_send_already_queued_simulations(): void
