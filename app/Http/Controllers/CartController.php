@@ -67,6 +67,10 @@ class CartController extends Controller
             ? ProductVariant::where('product_id', $product->id)->find($request->integer('variant_id'))
             : null;
         if ($request->attributes->has('market_preview_context')) {
+            $country = $request->attributes->get('market_preview_context')['code'];
+            if (! $product->isAvailableIn($country)) {
+                throw ValidationException::withMessages(['product' => __('store-market.unavailable')]);
+            }
             $offer = MarketPreview::offers([$product])[$product->id] ?? [];
             if (($request->filled('variant_id') && (! $product->has_variants || ! $variant))
                 || ($product->has_variants && (! $variant || ! isset($offer['variants'][$variant->id])))) {

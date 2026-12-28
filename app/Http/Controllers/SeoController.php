@@ -11,8 +11,10 @@ class SeoController extends Controller
 {
     public function sitemap(): Response
     {
+        $country = request()->attributes->get('market_preview_context')['code'] ?? null;
+
         return response()->view('seo.sitemap', [
-            'products' => Product::active()->select('slug', 'updated_at')->get(),
+            'products' => Product::active()->availableIn($country)->select('slug', 'updated_at')->get(),
             'categories' => Category::active()->select('slug', 'updated_at')->get(),
             'pages' => Page::where('is_active', true)->select('slug', 'updated_at')->get(),
         ])->header('Content-Type', 'application/xml');

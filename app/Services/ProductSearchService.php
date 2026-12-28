@@ -84,7 +84,7 @@ class ProductSearchService
      */
     public function marketSearch(array $filters, Country $country): LengthAwarePaginator
     {
-        $base = $this->baseQuery(Arr::only($filters, ['q', 'category']))->active();
+        $base = $this->baseQuery(Arr::only($filters, ['q', 'category']))->active()->availableIn($country->code);
         $perPage = 12;
         $page = filter_var($filters['page'] ?? Paginator::resolveCurrentPage(), FILTER_VALIDATE_INT,
             ['options' => ['min_range' => 1, 'max_range' => intdiv(PHP_INT_MAX, $perPage)]]) ?: 1;
@@ -157,7 +157,7 @@ class ProductSearchService
             $ids[] = $heap->extract();
         }
         $ids = array_reverse($ids);
-        $cards = $ids ? $fullCards(Product::query()->active()->whereIntegerInRaw('id', $ids))->get()->keyBy('id') : collect();
+        $cards = $ids ? $fullCards(Product::query()->active()->availableIn($country->code)->whereIntegerInRaw('id', $ids))->get()->keyBy('id') : collect();
 
         return (new LengthAwarePaginator(collect($ids)->map(fn ($id) => $cards->get($id))->filter()->values(),
             $count, $perPage, $page, ['path' => Paginator::resolveCurrentPath()]))->withQueryString();

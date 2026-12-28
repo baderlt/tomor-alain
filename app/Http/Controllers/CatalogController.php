@@ -25,7 +25,8 @@ class CatalogController extends Controller
     public function index(): View
     {
         $categories = Category::active()->orderBy('sort_order')->get();
-        $catalogProducts = $this->withListingDescriptions(Product::query()->active()->forCards()->with('quickAddVariant'))
+        $country = request()->attributes->get('market_preview_context')['code'] ?? null;
+        $catalogProducts = $this->withListingDescriptions(Product::query()->active()->availableIn($country)->forCards()->with('quickAddVariant'))
             ->latest()
             ->get();
         $bestSellers = $this->bestSellers();
@@ -88,7 +89,8 @@ class CatalogController extends Controller
     public function category(Request $request, Category $category): View
     {
         abort_unless($category->is_active, 404);
-        $products = $this->withListingDescriptions($category->products()->active()->forCards()->with('quickAddVariant'))
+        $country = $request->attributes->get('market_preview_context')['code'] ?? null;
+        $products = $this->withListingDescriptions($category->products()->active()->availableIn($country)->forCards()->with('quickAddVariant'))
             ->latest()
             ->paginate(12)
             ->withQueryString();
@@ -109,9 +111,10 @@ class CatalogController extends Controller
 
     public function show(Product $product): View
     {
-        abort_unless($product->is_active, 404);
+        $country = request()->attributes->get('market_preview_context')['code'] ?? null;
+        abort_unless($product->is_active && $product->isAvailableIn($country), 404);
         $product->load(['category', 'images', 'activeVariants']);
-        $related = Product::active()->where('category_id', $product->category_id)->whereKeyNot($product->id)
+        $related = Product::active()->availableIn($country)->where('category_id', $product->category_id)->whereKeyNot($product->id)
             ->forCards()->take(4)->get();
 
         MarketPreview::offers(collect([$product])->concat($related));
@@ -124,7 +127,8 @@ class CatalogController extends Controller
 
     public function quickView(Product $product): View
     {
-        abort_unless($product->is_active, 404);
+        $country = request()->attributes->get('market_preview_context')['code'] ?? null;
+        abort_unless($product->is_active && $product->isAvailableIn($country), 404);
         $product->load(['category', 'images', 'activeVariants']);
         MarketPreview::offers([$product]);
         $market = MarketPreview::viewData(request());
@@ -149,14 +153,15 @@ class CatalogController extends Controller
     private function bestSellers(): Collection
     {
         if ($market = request()->attributes->get('market_preview_context')) {
+            $country = $market['code'];
             $ranking = fn () => OrderItem::query()->join('orders', 'orders.id', '=', 'order_items.order_id')
-                ->join('products', 'products.id', '=', 'order_items.product_id')
-                ->where('products.is_active', true)->where('orders.status', '!=', 'cancelled')
+                ->whereIn('order_items.product_id', Product::active()->availableIn($country)->select('id'))
+                ->where('orders.status', '!=', 'cancelled')
                 ->groupBy('order_items.product_id')->orderByRaw('SUM(order_items.quantity) DESC')
                 ->orderByDesc('order_items.product_id')->limit(self::BEST_SELLERS_LIMIT)->pluck('order_items.product_id')->all();
             $ids = $market['code'] ? Cache::remember(StorefrontCache::previewKey('best-sellers', $market['code'], app()->getLocale()),
                 now()->addMinutes(5), $ranking) : $ranking();
-            $cards = Product::query()->active()->forCards()->whereKey($ids)->get()->keyBy('id');
+            $cards = Product::query()->active()->availableIn($country)->forCards()->whereKey($ids)->get()->keyBy('id');
 
             return collect($ids)->map(fn ($id) => $cards->get($id))->filter()->values();
         }

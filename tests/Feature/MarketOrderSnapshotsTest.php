@@ -145,6 +145,30 @@ class MarketOrderSnapshotsTest extends TestCase
         return $this->postJson(route('checkout.market.order'),$body);
     }
 
+    public function test_disabling_a_product_in_qatar_blocks_an_existing_review_and_direct_cart_add(): void
+    {
+        $this->choose('QA');
+        $review = $this->body($this->review('QA'));
+        $this->simple->update(['available_in_qa' => false]);
+        $this->family->update(['available_in_qa' => false]);
+        $this->submit($review)->assertConflict();
+        $this->noNewOrder();
+
+        $this->get(route('cart.index'))->assertOk()->assertViewHas('marketCartQuote', fn (array $quote) =>
+            ! $quote['available'] && $quote['items']->every(fn (array $line) => $line['reason'] === 'product_unavailable'));
+        $this->postJson(route('cart.store', $this->family), $this->marker() + ['quantity' => 1, 'variant_id' => $this->variant->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('product');
+
+        foreach (['AE', 'OM'] as $country) {
+            $this->choose($country);
+            $this->get(route('cart.index'))->assertOk()->assertViewHas('marketCartQuote', fn (array $quote) =>
+                $quote['code'] === $country && $quote['available'] && $quote['items']->every(fn (array $line) => $line['available']));
+        }
+        $this->submit($this->body($this->review('OM')))->assertCreated();
+        $this->assertSame('OM', Order::sole()->delivery_country_code);
+        $this->noExternalEffects();
+    }
+
     public function test_cash_checkout_uses_the_original_receipt_layout(): void
     {
         $this->choose('OM');

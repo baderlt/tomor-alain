@@ -12,6 +12,7 @@ use App\Models\ProductVariant;
 use App\Services\CountryPriceEdits;
 use App\Services\ImageService;
 use App\Services\ProductSearchService;
+use App\Services\Storefront\MarketPreview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -43,7 +44,8 @@ class ProductController extends Controller
 
     public function create(): View
     {
-        return view('admin.products.form', ['product' => new Product, 'categories' => Category::active()->orderBy('name_en')->get()]);
+        return view('admin.products.form', ['product' => new Product, 'categories' => Category::active()->orderBy('name_en')->get(),
+            'marketAvailability' => MarketPreview::enabled()]);
     }
 
     public function store(ProductRequest $request, ImageService $images): RedirectResponse
@@ -58,7 +60,8 @@ class ProductController extends Controller
         $prices = fn ($query) => $query->select('countries.code', 'countries.currency');
         $product->load(['images', 'countryPrices' => $prices, 'variants.countryPrices' => $prices]);
 
-        return view('admin.products.form', ['product' => $product, 'categories' => Category::orderBy('name_en')->get()]);
+        return view('admin.products.form', ['product' => $product, 'categories' => Category::orderBy('name_en')->get(),
+            'marketAvailability' => MarketPreview::enabled()]);
     }
 
     public function update(ProductRequest $request, Product $product, ImageService $images): RedirectResponse
@@ -130,7 +133,12 @@ class ProductController extends Controller
                     $product = Product::query()->lockForUpdate()->findOrFail($product->getKey());
                 }
                 $data = $request->safe()->except(['images', 'remove_images', 'primary_image_choice', 'variants', 'variant_groups',
-                    'country_prices', 'country_price_form', 'country_price_form_complete']);
+                    'country_prices', 'country_price_form', 'country_price_form_complete', 'country_availability']);
+                if (MarketPreview::enabled()) {
+                    foreach ($request->validated('country_availability', []) as $code => $available) {
+                        $data[Product::MARKET_AVAILABILITY[$code]] = (bool) $available;
+                    }
+                }
                 $data['has_variants'] = $request->boolean('has_variants');
                 $data['variant_groups'] = $data['has_variants']
                     ? $this->normalizeVariantGroups($request->input('variant_groups', []))

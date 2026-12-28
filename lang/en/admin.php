@@ -198,6 +198,8 @@ return [
     'variant_combinations_help' => 'Generate combinations automatically, then adjust the price, stock, image, or SKU if necessary.', 'generate' => 'Generate',
     'remove_variant' => 'Remove variant', 'choose' => 'Choose', 'auto' => 'Automatic', 'automatic_ar' => 'Automatic', 'promo' => 'Promotion', 'publish' => 'Publishing',
     'product_active' => 'Active product', 'visible_in_store' => 'Visible in the store', 'featured_sections' => 'Shown in featured sections', 'with_variants' => 'Has variants',
+    'product_country_availability' => 'Availability by country',
+    'product_available_for_sale' => 'Available for sale',
     'variant_examples_short' => 'Weight, type, color, pack…', 'product_images' => 'Product images', 'product_images_help' => 'Add up to 10 images. They will be compressed automatically to WebP.',
     'primary_image' => 'Primary image', 'remove' => 'Remove', 'choose_images' => 'Drop or choose images', 'images_upload_hint' => 'JPG, PNG, WebP — maximum 50 MB',
     'primary_image_help' => 'Choose the primary image from existing or newly selected images. Otherwise, the first available image is used automatically.',

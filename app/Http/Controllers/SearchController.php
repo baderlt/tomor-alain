@@ -24,12 +24,12 @@ class SearchController extends Controller
 
         $normalized = Str::lower(Str::squish($validated['q']));
         if ($market = $request->attributes->get('market_preview_context')) {
-            $rank = fn () => $search->suggestionQuery($normalized)->reorder()
+            $rank = fn () => $search->suggestionQuery($normalized)->availableIn($market['code'])->reorder()
                 ->orderByRaw('CASE WHEN sku = ? THEN 0 WHEN sku LIKE ? THEN 1 ELSE 2 END', [$normalized, $normalized.'%'])
                 ->orderBy('id')->limit(8)->pluck('products.id')->all();
             $ids = $market['code'] ? Cache::remember(StorefrontCache::previewKey('suggestions', $market['code'], app()->getLocale(), $normalized),
                 now()->addMinutes(2), $rank) : $rank();
-            $products = Product::active()->forCards()->whereKey($ids)->get()->keyBy('id');
+            $products = Product::active()->availableIn($market['code'])->forCards()->whereKey($ids)->get()->keyBy('id');
             $offers = MarketPreview::offers($products);
             $items = collect($ids)->map(fn ($id) => $products->get($id))->filter()->map(function ($product) use ($offers) {
                 $offer = $offers[$product->id] ?? [];

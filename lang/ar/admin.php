@@ -437,6 +437,8 @@ return [
     'promo' => 'تخفيض',
     'publish' => 'النشر',
     'product_active' => 'منتج نشط',
+    'product_country_availability' => 'توفر المنتج حسب الدولة',
+    'product_available_for_sale' => 'متاح للبيع',
     'visible_in_store' => 'ظاهر في المتجر',
     'featured_sections' => 'يظهر في الأقسام المهمة',
     'with_variants' => 'مع متغيرات',

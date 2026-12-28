@@ -91,9 +91,13 @@ final class MarketOrderWriter
                 $settings=Setting::whereIn('key',['currency','currency_code','shipping_fee','free_shipping_threshold','free_shipping_cities'])
                     ->orderBy('key')->sharedLock()->pluck('value','key')->all();
                 $this->require(Setting::currencyCodeFrom($settings)==='AED');
-                $products=Product::whereIntegerInRaw('id',$pids)->orderBy('id')->lockForUpdate()->get(['id','stock'])->keyBy('id');
+                $products=Product::whereIntegerInRaw('id',$pids)->orderBy('id')->lockForUpdate()
+                    ->get(['id','stock',Product::MARKET_AVAILABILITY[$code]])->keyBy('id');
                 $variants=$vids ? ProductVariant::whereIntegerInRaw('id',$vids)->orderBy('id')->lockForUpdate()->get(['id','product_id','stock'])->keyBy('id') : collect();
                 if ($existing=$this->existing($key,$ownerHash,$intentHash,true)) {return $existing;}
+                foreach ($pids as $id) {
+                    $this->require($products->get($id)?->isAvailableIn($code) === true);
+                }
                 if($code!=='AE'){
                     foreach ([['product_country_prices','product_id',$pids],['product_variant_country_prices','product_variant_id',$vids]] as [$table,$col,$ids]) {
                         if($ids){DB::table($table)->where('country_code',$code)->whereIntegerInRaw($col,$ids)->orderBy($col)->sharedLock()->get([$col]);}

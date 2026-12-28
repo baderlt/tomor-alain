@@ -85,6 +85,8 @@ class ProductRequest extends FormRequest
         return [
             ...CountryPriceEdits::rules('country_prices'),
             ...CountryPriceEdits::rules('variants.*.country_prices'),
+            'country_availability' => ['sometimes', 'array:'.implode(',', array_keys(Product::MARKET_AVAILABILITY))],
+            'country_availability.*' => ['required', 'boolean'],
             'country_price_form' => ['sometimes', 'in:1'],
             'country_price_form_complete' => ['required_if:country_price_form,1', 'in:1'],
             'category_id' => ['required', 'exists:categories,id'],

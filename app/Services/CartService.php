@@ -72,7 +72,8 @@ class CartService
             return;
         }
 
-        $product = Product::active()->find($items[$key]['product_id']);
+        $country = request()->attributes->get('market_preview_context')['code'] ?? null;
+        $product = Product::active()->availableIn($country)->find($items[$key]['product_id']);
         $variant = $items[$key]['variant_id'] ? ProductVariant::where('product_id', $product?->id)->find($items[$key]['variant_id']) : null;
         $available = $variant?->stock ?? $product?->stock ?? 0;
         if ($quantity > $available) {
@@ -118,7 +119,8 @@ class CartService
             ];
         }
 
-        $products = Product::with('primaryImage')->whereIn('id', collect($raw)->pluck('product_id'))->get()->keyBy('id');
+        $country = request()->attributes->get('market_preview_context')['code'] ?? null;
+        $products = Product::with('primaryImage')->availableIn($country)->whereIn('id', collect($raw)->pluck('product_id'))->get()->keyBy('id');
         $variants = ProductVariant::whereIn('id', collect($raw)->pluck('variant_id')->filter())->get()->keyBy('id');
 
         $items = collect($raw)->map(function (array $item, string $key) use ($products, $variants) {

@@ -70,6 +70,58 @@ class StorefrontMarketPricingTest extends TestCase
         $owner->countryPrices()->attach($code, ['price' => $base, 'promo_price' => $sale]);
     }
 
+    public function test_admin_can_hide_a_product_in_qatar_without_affecting_other_markets(): void
+    {
+        $product = $this->product('Country Visibility Fixture');
+        $this->local($product, 'QA', '29.50');
+        $this->product('Related Fixture');
+        $this->select('QA');
+        $this->get('/')->assertOk()->assertSee($product->name_en);
+        $suggestions = '/search/suggestions?'.http_build_query(['q' => $product->sku]);
+        $this->getJson($suggestions)->assertOk()->assertJsonCount(1, 'items');
+
+        $this->actingAs(User::where('is_admin', true)->firstOrFail());
+        $this->get(route('admin.products.edit', $product))->assertOk()
+            ->assertSee('name="country_availability[AE]"', false)
+            ->assertSee('name="country_availability[QA]"', false)
+            ->assertSee('name="country_availability[OM]"', false);
+        $form = $product->only(['name_ar', 'name_en', 'category_id', 'sku', 'slug', 'price', 'stock']) + [
+            'is_active' => '1', 'is_featured' => '1',
+        ];
+        $url = route('admin.products.update', $product);
+        $this->put($url, $form + ['country_availability' => ['SA' => '0']])->assertSessionHasErrors('country_availability');
+        $this->put($url, $form + ['country_availability' => ['QA' => 'off']])->assertSessionHasErrors('country_availability.QA');
+        $this->put($url, $form + ['country_availability' => ['AE' => '1', 'QA' => '0', 'OM' => '1']])->assertSessionHasNoErrors();
+        $this->put($url, $form)->assertSessionHasNoErrors();
+        $this->assertFalse($product->fresh()->isAvailableIn('QA'));
+        $this->assertDatabaseHas('product_country_prices', ['product_id' => $product->id, 'country_code' => 'QA', 'price' => '29.50']);
+
+        $this->get('/')->assertOk()->assertDontSee($product->name_en);
+        $this->get('/products')->assertOk()->assertDontSee($product->name_en);
+        $this->get('/sitemap.xml')->assertOk()->assertDontSee($product->slug);
+        $this->get(route('categories.show', $this->category))->assertOk()->assertDontSee($product->name_en);
+        $this->get('/products/related-fixture')->assertOk()->assertDontSee($product->name_en);
+        foreach (['newest', 'price_asc'] as $sort) {
+            $this->get('/search?'.http_build_query(['q' => $product->sku, 'sort' => $sort]))
+                ->assertOk()->assertViewHas('products', fn ($products) => $products->total() === 0);
+        }
+        $this->getJson($suggestions)->assertOk()->assertJsonCount(0, 'items');
+        $this->get(route('products.show', $product))->assertNotFound();
+        $this->get(route('products.quick-view', $product))->assertNotFound();
+
+        foreach (['AE', 'OM'] as $country) {
+            $this->select($country);
+            $this->get('/products')->assertOk()->assertSee($product->name_en);
+            $this->get('/sitemap.xml')->assertOk()->assertSee($product->slug);
+            $this->get(route('products.show', $product))->assertOk();
+            $this->get(route('products.quick-view', $product))->assertOk();
+            $this->getJson($suggestions)->assertOk()->assertJsonCount(1, 'items');
+        }
+        $this->put($url, $form + ['country_availability' => ['QA' => '1']])->assertSessionHasNoErrors();
+        $this->select('QA');
+        $this->get(route('products.show', $product))->assertOk()->assertSee('29.50 QAR');
+    }
+
     private function money(string $html, string $amount, string $currency): void
     {
         $plain = preg_replace('/[\s\x{00a0}\x{200e}\x{200f}\x{202f}]+/u', ' ',

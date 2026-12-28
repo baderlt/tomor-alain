@@ -16,16 +16,17 @@ class HomeController extends Controller
     public function __invoke(): View
     {
         if ($market = request()->attributes->get('market_preview_context')) {
-            $candidates = fn () => Product::active()->featured()->latest()->pluck('id')->all();
+            $country = $market['code'];
+            $candidates = fn () => Product::active()->availableIn($country)->featured()->latest()->pluck('id')->all();
             $ids = $market['code'] ? Cache::remember(
                 StorefrontCache::previewKey('featured', $market['code'], app()->getLocale()), now()->addMinutes(15), $candidates
             ) : $candidates();
             $payload = [
                 'banners' => Banner::visible()->where('position', 'home_hero')->orderBy('sort_order')->get(),
                 'middleBanners' => Banner::visible()->where('position', 'home_middle')->orderBy('sort_order')->get(),
-                'categories' => Category::active()->whereNull('parent_id')->withCount(['products' => fn ($q) => $q->active()])->orderBy('sort_order')->take(8)->get(),
+                'categories' => Category::active()->whereNull('parent_id')->withCount(['products' => fn ($q) => $q->active()->availableIn($country)])->orderBy('sort_order')->take(8)->get(),
                 'sections' => HomepageSection::where('is_active', true)->orderBy('sort_order')->get(),
-                'featuredProducts' => Product::active()->featured()->forCards()->whereKey($ids)->latest()->get(),
+                'featuredProducts' => Product::active()->availableIn($country)->featured()->forCards()->whereKey($ids)->latest()->get(),
             ];
             MarketPreview::offers($payload['featuredProducts']);
 

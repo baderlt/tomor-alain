@@ -437,6 +437,8 @@ return [
     'promo' => 'Promo',
     'publish' => 'Publication',
     'product_active' => 'Produit actif',
+    'product_country_availability' => 'Disponibilité par pays',
+    'product_available_for_sale' => 'Disponible à la vente',
     'visible_in_store' => 'Visible dans la boutique',
     'featured_sections' => 'Affiché dans les sections importantes',
     'with_variants' => 'Avec variantes',

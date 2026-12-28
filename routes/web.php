@@ -85,7 +85,7 @@ Route::post('/contact', [ContactController::class, 'store'])->middleware('thrott
 Route::get('/pages/{page}', [PageController::class, 'show'])->middleware(ResolveStoreCountry::class)->name('pages.show');
 Route::post('/storefront/country', StoreCountrySelectionController::class)->middleware(GuardMarketPurchase::class)->name('storefront.country.select');
 Route::get('/language/{locale}', LocaleController::class)->name('locale');
-Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
+Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->middleware(ResolveStoreCountry::class)->name('sitemap');
 Route::get('/robots.txt', [SeoController::class, 'robots'])->name('robots');
 
 Route::prefix('admin')->name('admin.')->group(function () {

@@ -50,7 +50,7 @@ final class MarketCartQuote
         }
 
         // One read per model type and (where applicable) one selected-market pivot read per type.
-        $products = $ids ? Product::active()->whereIntegerInRaw('id', $ids)->with('primaryImage')
+        $products = $ids ? Product::active()->availableIn($country->code)->whereIntegerInRaw('id', $ids)->with('primaryImage')
             ->get(['id', 'name_ar', 'name_fr', 'name_en', 'slug', 'sku', 'price', 'promo_price', 'is_active',
                 'has_variants', 'stock'])->keyBy('id') : collect();
         $variants = $variantIds && $products->isNotEmpty() ? ProductVariant::query()

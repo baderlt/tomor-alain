@@ -11,6 +11,7 @@ use App\Models\Setting;
 use App\Services\Payments\PaymentMethodFee;
 use App\Services\Payments\TabbyService;
 use App\Services\Payments\TamaraService;
+use App\Services\Storefront\MarketPreview;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -46,7 +47,8 @@ class OrderService
 
                 foreach ($rawItems as $item) {
                     $product = $products->get($item['product_id']);
-                    if (! $product || ! $product->is_active) {
+                    if (! $product || ! $product->is_active
+                        || (MarketPreview::enabled() && ! $product->isAvailableIn(Country::DEFAULT_CODE))) {
                         throw ValidationException::withMessages(['cart' => __('store.product_unavailable')]);
                     }
 

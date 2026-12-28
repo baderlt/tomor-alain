@@ -247,6 +247,21 @@
                 <button class="btn btn-wide" type="submit"><x-admin-icon name="save" size="18"/> {{ __('admin.save') }}</button>
             </section>
 
+            @if($marketAvailability)
+                <section class="admin-card publish-card">
+                    <h2>{{ __('admin.product_country_availability') }}</h2>
+                    @foreach(array_keys(\App\Models\Product::MARKET_AVAILABILITY) as $code)
+                        <label class="toggle-card">
+                            <input type="hidden" name="country_availability[{{ $code }}]" value="0">
+                            <input type="checkbox" name="country_availability[{{ $code }}]" value="1"
+                                @checked(old('country_availability.'.$code, $product->isAvailableIn($code)))>
+                            <span><strong>{{ __('admin.countries.'.$code) }}</strong><small>{{ __('admin.product_available_for_sale') }}</small></span>
+                        </label>
+                        @error('country_availability.'.$code)<small class="field-error">{{ $message }}</small>@enderror
+                    @endforeach
+                </section>
+            @endif
+
             <section class="admin-card media-card">
                 <h2><x-admin-icon name="image" size="19"/> {{ __('admin.product_images') }}</h2>
                 <p>{{ __('admin.product_images_help') }}</p>

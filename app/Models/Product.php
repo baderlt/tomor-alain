@@ -15,6 +15,12 @@ class Product extends Model
 {
     use HasLocalizedFields;
 
+    public const MARKET_AVAILABILITY = [
+        'AE' => 'available_in_ae',
+        'QA' => 'available_in_qa',
+        'OM' => 'available_in_om',
+    ];
+
     protected $guarded = [];
 
     protected static function booted(): void
@@ -44,6 +50,9 @@ class Product extends Model
             'variant_groups' => 'array',
             'is_featured' => 'boolean',
             'is_active' => 'boolean',
+            'available_in_ae' => 'boolean',
+            'available_in_qa' => 'boolean',
+            'available_in_om' => 'boolean',
         ];
     }
 
@@ -89,6 +98,20 @@ class Product extends Model
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
+    }
+
+    public function scopeAvailableIn(Builder $query, ?string $country): Builder
+    {
+        $column = self::MARKET_AVAILABILITY[$country] ?? null;
+
+        return $column === null ? $query : $query->where($this->qualifyColumn($column), true);
+    }
+
+    public function isAvailableIn(?string $country): bool
+    {
+        $column = self::MARKET_AVAILABILITY[$country] ?? null;
+
+        return $column === null || ! $this->exists || $this->getAttribute($column) === true;
     }
 
     public function scopeFeatured(Builder $query): Builder
