@@ -60,6 +60,7 @@ final class MarketDeliveryController
         $market = MarketPreview::current($r)['code'];
         $changedCountry = ($body['delivery_country'] ?? null) !== $market;
         if ($changedCountry) {
+            $draft['contact_country'] = $market;
             // The street text remains editable. A city, postal code or pin from the old destination must be chosen again.
             unset($draft['city'], $draft['postal_code'], $draft['latitude'], $draft['longitude']);
             $draft['city'] = '';
@@ -83,6 +84,7 @@ final class MarketDeliveryController
         $pin = $r->attributes->get('verified_country_switch_pin');
         if ($target !== $m['code'] || ($r->session()->has('storefront.delivery_confirmed')
             && $target !== $r->session()->get('storefront.delivery_confirmed'))) {
+            $draft['contact_country'] = $target;
             unset($draft['city'],$draft['latitude'],$draft['longitude'],$draft['location_country'],$draft['location_confirmed']);
         }
         if ($pin !== null) {

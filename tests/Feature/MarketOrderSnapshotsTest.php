@@ -198,7 +198,7 @@ class MarketOrderSnapshotsTest extends TestCase
             ->assertSessionMissing('_old_input');
         $delivery = $checkout->viewData('delivery');
         $this->assertSame('OM', $delivery['delivery_country']);
-        $this->assertSame('QA', $delivery['contact_country']);
+        $this->assertSame('OM', $delivery['contact_country']);
         $this->assertSame(self::PHONE, $delivery['phone']);
         $this->assertSame(self::ADDRESS, $delivery['address']);
         $this->assertSame('Synthetic delivery note', $delivery['note']);

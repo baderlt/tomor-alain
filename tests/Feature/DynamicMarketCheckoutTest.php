@@ -98,7 +98,7 @@ class DynamicMarketCheckoutTest extends TestCase
     {
         $this->choose('OM')->assertOk();
         $marker = $this->marker();
-        $change = ['country'=>'AE', 'latitude'=>'24.94', 'longitude'=>'55.26', 'contact_country'=>'OM'];
+        $change = ['country'=>'AE', 'latitude'=>'24.94', 'longitude'=>'55.26', 'contact_country'=>'OM', 'phone'=>'501234567'];
 
         $this->postJson(route('checkout.delivery.country'), $change + $marker)->assertConflict();
         $this->postJson(route('checkout.delivery.country'), ['country'=>'QA', 'confirm_change'=>'1'] + $change + $marker)->assertConflict();
@@ -108,7 +108,8 @@ class DynamicMarketCheckoutTest extends TestCase
         $this->assertSame('AE', session('storefront.country_choice'));
         $this->assertSame('AED', $page->viewData('marketCartQuote')['currency']);
         $this->assertSame('5.25', $page->viewData('marketCartQuote')['shipping']['fee']);
-        $this->assertSame('OM', $page->viewData('delivery')['contact_country']);
+        $this->assertSame('AE', $page->viewData('delivery')['contact_country']);
+        $this->assertSame('501234567', $page->viewData('delivery')['phone']);
         $this->assertSame('', $page->viewData('delivery')['city']);
         $this->assertSame('24.94', $page->viewData('delivery')['latitude']);
         $this->assertStringNotContainsString('24.94', serialize(session()->all()));
@@ -136,6 +137,29 @@ class DynamicMarketCheckoutTest extends TestCase
 
         $this->post($route, $request + $this->marker())->assertOk()->assertCookie('store_market', 'AE');
         $this->assertSame('AE', session('storefront.country_choice'));
+        $this->unchanged();
+    }
+
+    public function test_checkout_country_picker_updates_phone_prefix_and_keeps_typed_number(): void
+    {
+        $phone = '55123456';
+        $previous = 'AE';
+        foreach (['QA', 'OM', 'AE'] as $country) {
+            // The header changes the market, then reloads checkout with the previous draft.
+            $this->postJson(route('storefront.country.select'), $this->marker() + ['country' => $country])->assertNoContent();
+            $page = $this->post(route('checkout.delivery.refresh'), [
+                'delivery_country' => $previous, 'contact_country' => $previous, 'phone' => $phone,
+            ])->assertOk()->assertSee('value="'.$country.'" selected', false);
+            $this->assertSame($country, $page->viewData('delivery')['contact_country']);
+            $this->assertSame($phone, $page->viewData('delivery')['phone']);
+            $previous = $country;
+        }
+
+        $sameCountry = $this->post(route('checkout.delivery.refresh'), [
+            'delivery_country' => 'AE', 'contact_country' => 'QA', 'phone' => $phone,
+        ])->assertOk();
+        $this->assertSame('QA', $sameCountry->viewData('delivery')['contact_country']);
+        $this->assertSame($phone, $sameCountry->viewData('delivery')['phone']);
         $this->unchanged();
     }
 
