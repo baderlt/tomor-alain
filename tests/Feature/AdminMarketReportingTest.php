@@ -32,6 +32,7 @@ class AdminMarketReportingTest extends TestCase
         $filters = ['country' => 'QA', 'currency' => 'QAR', 'q' => 'MATCH', 'status' => 'confirmed'];
         $list = $this->get(route('admin.orders.index', $filters))->assertOk()
             ->assertSee('name="country"', false)->assertSee('name="currency"', false)
+            ->assertSee('Showing 1–25 of 26 results')->assertSee('rel="next"', false)
             ->assertSee('Qatar')->assertSee('51.25')->assertSee('<th>Currency</th>', false)->assertSee('<bdi dir="ltr">QAR</bdi>', false);
 
         $orders = $list->viewData('orders');
@@ -39,8 +40,13 @@ class AdminMarketReportingTest extends TestCase
         $this->assertCount(25, $orders);
         $this->assertTrue($orders->getCollection()->every(fn (Order $order) => $order->delivery_country_code === 'QA'
             && $order->currency === 'QAR' && $order->status === 'confirmed' && str_starts_with($order->number, 'MATCH-')));
-        $this->get($orders->nextPageUrl())->assertOk()->assertViewHas('orders',
-            fn ($page) => $page->count() === 1 && $page->first()->number === 'MATCH-1');
+        $this->withSession(['locale' => 'ar'])->get($orders->nextPageUrl())->assertOk()
+            ->assertSee('عرض 26–26 من أصل 26 نتيجة')->assertSee('rel="prev"', false)
+            ->assertSee('السابق')->assertDontSee('pagination.previous')
+            ->assertViewHas('orders', fn ($page) => $page->count() === 1 && $page->first()->number === 'MATCH-1');
+        $this->withSession(['locale' => 'fr'])->get($orders->nextPageUrl())->assertOk()
+            ->assertSee('Résultats 26–26 sur 26')->assertSee('Précédent');
+        $this->withSession(['locale' => 'en']);
 
         $legacy = $this->get(route('admin.orders.index', ['country' => 'unrecorded', 'currency' => 'MAD']))->assertOk();
         $this->assertSame(['OLD'], $legacy->viewData('orders')->pluck('number')->all());
@@ -176,6 +182,31 @@ class AdminMarketReportingTest extends TestCase
                 ->assertViewHas('recentOrders', fn ($orders) => $orders->pluck('number')->all() === ['STAGE-QATAR']);
             $this->get(route('admin.dashboard', ['source' => 'live']))->assertOk()->assertSee('LIVE-LEGACY')->assertDontSee('STAGE-UAE');
             $this->get(route('admin.orders.index', ['source' => 'live']))->assertOk()->assertSee('LIVE-LEGACY')->assertDontSee('STAGE-UAE');
+        } finally {
+            $this->app->detectEnvironment(fn () => 'testing');
+        }
+    }
+
+    public function test_public_catalog_reports_actual_orders_and_defaults_to_uae(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]))->withSession(['locale' => 'en']);
+        config(['app.multi_country' => true, 'storefront_country.public_catalog' => true, 'storefront_country.catalog_preview' => true]);
+        $this->order('IMPORTED-UAE', 'AE', 'AED', '100.00');
+        $this->order('ACTUAL-QATAR', 'QA', 'QAR', '12.34');
+        $this->order('ACTUAL-OMAN', 'OM', 'OMR', '17.345');
+        $this->order('SIMULATED-UAE', 'AE', 'AED', '900.00', 'confirmed', ['market_order_snapshot' => ['scope' => 'staging_cod']]);
+
+        try {
+            $this->app->detectEnvironment(fn () => 'production');
+            $this->get(route('admin.orders.index'))->assertOk()->assertDontSee('name="source"', false)
+                ->assertSee('IMPORTED-UAE')->assertDontSee('SIMULATED-UAE');
+            $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('name="source"', false)
+                ->assertViewHas('selectedCountry', 'AE')->assertViewHas('currency', 'AED')
+                ->assertViewHas('stats', fn ($stats) => $stats['orders'] === 1 && (float) $stats['revenue'] === 100.0);
+            foreach (['QA' => '12.34 QAR', 'OM' => '17.345 OMR'] as $country => $amount) {
+                $this->get(route('admin.dashboard', ['country' => $country]))->assertOk()->assertSee($amount);
+            }
+            $this->getJson(route('admin.orders.index', ['source' => 'preview']))->assertUnprocessable();
         } finally {
             $this->app->detectEnvironment(fn () => 'testing');
         }

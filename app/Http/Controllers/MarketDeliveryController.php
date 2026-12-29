@@ -17,7 +17,7 @@ final class MarketDeliveryController
     public function location(Request $r, DeliveryDetails $delivery): Response
     {
         $headers = ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer', 'X-Robots-Tag' => 'noindex, nofollow'];
-        if (! MarketCheckout::enabled()) {
+        if (! MarketCheckout::enabled() || MarketPreview::publicCatalogEnabled()) {
             return response()->json([], 404, $headers);
         }
 

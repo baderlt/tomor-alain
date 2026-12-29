@@ -87,7 +87,7 @@
                 </tbody>
             </table>
         </div>
-        {{ $orders->links() }}
     @endif
+    {{ $orders->onEachSide(1)->links('admin.partials.pagination') }}
 </section>
 @endsection

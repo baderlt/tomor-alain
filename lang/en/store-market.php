@@ -19,6 +19,7 @@ return [
     'selected' => 'Selected',
     'error' => 'Could not change the country. Try again.',
     'preview' => 'Browsing preview',
+    'ordering_unavailable' => 'Online ordering is currently unavailable.',
     'preview_note' => 'Ordering is not available in this preview. You can still explore the catalog and compare prices.',
     'unavailable' => 'Price unavailable',
     'from' => 'From',

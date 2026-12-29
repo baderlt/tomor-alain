@@ -31,7 +31,7 @@ final class AdminOrderReports
 
     public static function previewAllowed(): bool
     {
-        return MarketPreview::enabled() && self::has('market_order_snapshot');
+        return MarketPreview::previewEnabled() && self::has('market_order_snapshot');
     }
 
     public static function defaultSource(): string

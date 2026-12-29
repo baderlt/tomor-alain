@@ -35,6 +35,6 @@
             </tbody>
         </table>
     </div>
-    {{ $banners->links() }}
+    {{ $banners->onEachSide(1)->links('admin.partials.pagination') }}
 </section>
 @endsection

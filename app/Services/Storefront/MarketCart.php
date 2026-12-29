@@ -16,7 +16,8 @@ final class MarketCart
 {
     public static function enabled(): bool
     {
-        return MarketPreview::enabled() && config('storefront_country.cart_preview') === true;
+        return MarketPreview::publicCatalogEnabled()
+            || (MarketPreview::previewEnabled() && config('storefront_country.cart_preview') === true);
     }
 
     public function raw(Request $r): array

@@ -49,7 +49,7 @@
                 </tbody>
             </table>
         </div>
-        {{ $messages->links() }}
+        {{ $messages->onEachSide(1)->links('admin.partials.pagination') }}
     @endif
 </section>
 @endsection

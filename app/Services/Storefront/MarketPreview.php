@@ -10,7 +10,17 @@ final class MarketPreview
 {
     public static function enabled(): bool
     {
-        // Phase 5 is an isolated preview, never a production commerce rollout.
+        return self::publicCatalogEnabled() || self::previewEnabled();
+    }
+
+    public static function publicCatalogEnabled(): bool
+    {
+        return app()->environment('production') && config('app.multi_country') === true
+            && config('storefront_country.public_catalog') === true;
+    }
+
+    public static function previewEnabled(): bool
+    {
         return config('app.multi_country') === true && config('storefront_country.catalog_preview') === true
             && app()->environment(['local', 'testing', 'staging']);
     }

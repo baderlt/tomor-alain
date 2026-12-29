@@ -12,11 +12,19 @@ final class PrepareStoreMarketPreview
 {
     public function handle(Request $request, Closure $next): Response
     {
+        $catalogOnly = MarketPreview::publicCatalogEnabled();
+        if ($catalogOnly && $request->routeIs('checkout.store')) {
+            $response = $request->expectsJson()
+                ? response()->json(['message' => __('store-market.ordering_unavailable')], 409)
+                : to_route('checkout.create', status: 303);
+
+            return $response->header('Cache-Control', 'private, no-store');
+        }
         if ($request->routeIs('checkout.market.order') && ! \App\Services\Storefront\MarketOrderWriter::enabled()) {
             return response('Not Found',404,['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer','X-Robots-Tag'=>'noindex, nofollow']);
         }
         $delivery = \App\Services\Storefront\MarketCheckout::enabled();
-        if ($request->routeIs('checkout.delivery.*') && ! $delivery) {
+        if ($request->routeIs('checkout.delivery.*') && (! $delivery || $catalogOnly)) {
             return response('Not Found',404,['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer','X-Robots-Tag'=>'noindex, nofollow']);
         }
         abort_if($request->routeIs('cart.estimate') && ! MarketCart::enabled(), 404);

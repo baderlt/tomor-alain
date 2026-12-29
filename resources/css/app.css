@@ -185,6 +185,51 @@
     overflow-wrap: anywhere;
 }
 
+.admin-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-block-start: 18px;
+    font-size: .875rem;
+}
+
+.admin-pagination p {
+    margin: 0;
+    color: #475569;
+}
+
+.admin-pagination-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.admin-pagination-links > * {
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: 38px;
+    min-block-size: 38px;
+    padding-inline: 9px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    color: #334155;
+    text-decoration: none;
+}
+
+.admin-pagination-links a:hover,
+.admin-pagination-links [aria-current="page"] {
+    border-color: #e9bc62;
+    background: #fff5db;
+    color: #562f02;
+}
+
+.admin-pagination-links [aria-disabled="true"] {
+    color: #64748b;
+    background: #f8fafc;
+}
+
 :is(.admin-body, .login-page, .market-notice-page) :is(
     button, input[type="submit"], .btn, [role="button"], .pagination a,
     .admin-sidebar nav a, .view-store, .admin-notifications summary, .admin-account-link,
