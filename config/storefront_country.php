@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'public_catalog' => env('STORE_MARKET_PUBLIC_CATALOG', false),
+    'admin_preview_orders' => env('STORE_ADMIN_PREVIEW_ORDERS', true),
     'notification_preview' => env('STORE_MARKET_NOTIFICATION_PREVIEW', false),
     'payment_preview' => env('STORE_MARKET_PAYMENT_PREVIEW', false),
     'order_preview' => env('STORE_MARKET_ORDER_PREVIEW', false),

@@ -187,17 +187,17 @@ class AdminMarketReportingTest extends TestCase
         }
     }
 
-    public function test_public_catalog_reports_actual_orders_and_defaults_to_uae(): void
+    public function test_admin_reports_actual_orders_and_defaults_to_uae_when_preview_orders_are_hidden(): void
     {
         $this->actingAs(User::factory()->create(['is_admin' => true]))->withSession(['locale' => 'en']);
-        config(['app.multi_country' => true, 'storefront_country.public_catalog' => true, 'storefront_country.catalog_preview' => true]);
+        config(['app.multi_country' => true, 'storefront_country.admin_preview_orders' => false, 'storefront_country.catalog_preview' => true]);
         $this->order('IMPORTED-UAE', 'AE', 'AED', '100.00');
         $this->order('ACTUAL-QATAR', 'QA', 'QAR', '12.34');
         $this->order('ACTUAL-OMAN', 'OM', 'OMR', '17.345');
         $this->order('SIMULATED-UAE', 'AE', 'AED', '900.00', 'confirmed', ['market_order_snapshot' => ['scope' => 'staging_cod']]);
 
         try {
-            $this->app->detectEnvironment(fn () => 'production');
+            $this->app->detectEnvironment(fn () => 'staging');
             $this->get(route('admin.orders.index'))->assertOk()->assertDontSee('name="source"', false)
                 ->assertSee('IMPORTED-UAE')->assertDontSee('SIMULATED-UAE');
             $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('name="source"', false)

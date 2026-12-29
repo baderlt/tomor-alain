@@ -10,16 +10,13 @@ final class MarketCheckout
 {
     public static function enabled(): bool
     {
-        return MarketPreview::publicCatalogEnabled()
-            || (MarketCart::enabled() && config('storefront_country.checkout_preview') === true);
+        return MarketCart::enabled() && config('storefront_country.checkout_preview') === true;
     }
 
     /** Transitional UAE COD uses the original checkout writer; both switches must permit it. */
     private function legacyCodAllowed(Request $r, ?string $code): bool
     {
-        if ($code !== 'AE' || ! self::enabled() || ! MarketPreview::previewEnabled() || MarketOrderWriter::enabled()) {
-            return false;
-        }
+        if ($code !== 'AE' || !self::enabled() || MarketOrderWriter::enabled()) { return false; }
         if ($r->attributes->has('storefront_legacy_cod_allowed')) {
             return $r->attributes->get('storefront_legacy_cod_allowed') === true;
         }

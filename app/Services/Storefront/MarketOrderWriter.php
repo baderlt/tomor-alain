@@ -22,8 +22,7 @@ final class MarketOrderWriter
 
     public static function enabled(): bool
     {
-        return MarketPreview::previewEnabled() && MarketCheckout::enabled()
-            && config('storefront_country.order_preview') === true;
+        return MarketCheckout::enabled() && config('storefront_country.order_preview') === true;
     }
 
     public function canOfferCod(Country $country): bool

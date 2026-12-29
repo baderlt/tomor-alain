@@ -19,7 +19,6 @@ return [
     'selected' => 'Sélectionné',
     'error' => 'Impossible de changer de pays. Réessayez.',
     'preview' => 'Aperçu du catalogue',
-    'ordering_unavailable' => 'Les commandes en ligne sont momentanément indisponibles.',
     'preview_note' => 'Les commandes ne sont pas disponibles dans cet aperçu. Vous pouvez consulter les produits et comparer les prix.',
     'unavailable' => 'Prix indisponible',
     'from' => 'À partir de',

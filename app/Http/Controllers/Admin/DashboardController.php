@@ -10,7 +10,6 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Setting;
-use App\Services\Storefront\MarketPreview;
 use App\Support\AdminOrderReports;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,7 +31,8 @@ class DashboardController extends Controller
         ]);
         $defaultSource = AdminOrderReports::defaultSource();
         $source = $filters['source'] ?? $defaultSource;
-        $defaultToUae = ($source === 'preview' && $defaultSource === 'preview') || MarketPreview::publicCatalogEnabled();
+        $defaultToUae = ($source === 'preview' && $defaultSource === 'preview')
+            || config('storefront_country.admin_preview_orders') === false;
         $uaeCurrency = $countries->get(Country::DEFAULT_CODE);
         $selectedCountry = $filters['country'] ?? ($defaultToUae && $uaeCurrency !== null
             && ($filters['currency'] ?? $uaeCurrency) === $uaeCurrency ? Country::DEFAULT_CODE : 'unrecorded');

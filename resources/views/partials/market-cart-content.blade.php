@@ -79,9 +79,7 @@
                         </form>
                     </details>
                 @endif
-                @if(\App\Services\Storefront\MarketPreview::publicCatalogEnabled())
-                    <p class="market-cart-info" role="status">{{ __('store-market.ordering_unavailable') }}</p>
-                @elseif($surface !== 'summary' && ($marketCheckoutPreview ?? false))
+                @if($surface !== 'summary' && ($marketCheckoutPreview ?? false))
                     <a class="btn btn-wide" href="{{ \App\Support\MarketLinks::route('checkout.create') }}">{{ __('store-delivery.next') }}</a>
                 @elseif($surface !== 'summary' && $orderReady)
                     <a class="btn btn-wide" href="{{ \App\Support\MarketLinks::route('checkout.create') }}">{{ __('store.checkout') }}</a>
