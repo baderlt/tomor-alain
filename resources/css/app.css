@@ -99,6 +99,92 @@
 .market-notice-event{border-block-start:1px solid #dde4eb;padding:1rem 0}.market-notice-template{border-inline-start:3px solid #bc870c;padding-inline-start:.8rem}
 @media(max-width:420px){.market-notice-facts{grid-template-columns:minmax(0,1fr)}}
 
+.country-price-help {
+    margin: 0 0 18px;
+    color: #475569;
+    line-height: 1.6;
+}
+
+.country-price-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    align-items: start;
+    gap: 18px;
+}
+
+.country-price-card {
+    display: grid;
+    gap: 16px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: clamp(12px, 2vw, 20px);
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.country-price-card legend {
+    max-inline-size: 100%;
+    padding-inline: 8px;
+    color: #334155;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.country-price-card legend bdi {
+    margin-inline-start: 4px;
+    color: #64748b;
+    font-size: .8em;
+}
+
+.country-price-card label {
+    min-inline-size: 0;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.country-price-card label.country-price-clear {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 9px;
+    padding-block-start: 12px;
+    border-block-start: 1px solid #e2e8f0;
+    font-size: .85rem;
+}
+
+.country-price-card .country-price-clear input {
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: .15em 0 0;
+}
+
+.product-simple-filter {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.visible-product-filters,
+.advanced-filter-grid {
+    min-inline-size: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+
+.visible-product-filters :is(label, input, select),
+.advanced-filter-grid :is(label, input, select) {
+    min-inline-size: 0;
+}
+
+.visible-product-filters .btn {
+    width: 100%;
+    white-space: normal;
+    text-align: center;
+}
+
+.message-detail-card {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
 :is(.admin-body, .login-page, .market-notice-page) :is(
     button, input[type="submit"], .btn, [role="button"], .pagination a,
     .admin-sidebar nav a, .view-store, .admin-notifications summary, .admin-account-link,

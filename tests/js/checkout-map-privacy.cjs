@@ -127,7 +127,7 @@ const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
         assert.equal(await page.locator('body').getAttribute('data-market-code'),'AE');
         assert.match(await page.locator('.checkout-submit-bar').innerText(),/AED/);
         assert.equal(await page.locator('#checkout-order-form [name=phone]').inputValue(),'55123456');
-        assert.equal(await page.locator('#checkout-order-form [name=contact_country]').inputValue(),'QA');
+        assert.equal(await page.locator('#checkout-order-form [name=contact_country]').inputValue(),'AE');
         assert.equal(await page.locator('#checkout-order-form [name=latitude]').inputValue(),'25.204800');
         await ctx.setGeolocation({latitude:25.32354,longitude:55.38774});
         await Promise.all([lookup(), useGps()]);

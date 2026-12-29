@@ -61,9 +61,13 @@
             a { color: inherit; text-decoration: none; }
             .box, .cod-box, .compact-label { break-inside: avoid; }
         }
-        @media (max-width: 760px) {
-            .sheet { padding: 18px; }
-            .invoice-head, .grid, .footer-note, .compact-label-grid { grid-template-columns: 1fr; }
+        @media screen and (max-width: 760px) {
+            .sheet { padding: clamp(10px, 3vw, 18px); overflow-wrap: anywhere; }
+            .print-toolbar { flex-wrap: wrap; }
+            .invoice-head, .grid, .footer-note, .compact-label-grid { grid-template-columns: minmax(0, 1fr); }
+            .info-line { grid-template-columns: minmax(0, 105px) minmax(0, 1fr); }
+            table { table-layout: fixed; }
+            th, td { padding: clamp(3px, 1vw, 9px); }
             .invoice-meta { text-align: left; }
             [dir="rtl"] .invoice-meta { text-align: right; }
         }

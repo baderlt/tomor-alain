@@ -51,9 +51,22 @@
         @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
     </style>
     @stack('preload')
-    @if(request()->routeIs('home'))
-        {{-- Home has its above-the-fold layout inline; load the remaining design layer without blocking LCP. --}}
-        <link rel="stylesheet" href="{{ Vite::asset('resources/css/storefront.css') }}" media="print" fetchpriority="low" onload="this.media='all';this.onload=null" @if($showIntro) data-intro-stylesheet @endif>
+    @if(request()->routeIs('home') && $showIntro)
+        <link rel="stylesheet" href="{{ Vite::asset('resources/css/storefront.css') }}" media="print" blocking="render" onload="this.media='all';this.onload=null" data-intro-stylesheet>
+        <script>
+            (() => {
+                const styles = document.querySelector('[data-intro-stylesheet]');
+                let returningVisitor = true;
+                try {
+                    returningVisitor = Boolean(localStorage.getItem('tomor-alain:storefront-visited'));
+                } catch {}
+                // Without the intro covering the page, wait for screen styles before the first paint.
+                if (returningVisitor) styles.media = 'all';
+            })();
+        </script>
+        <noscript><link rel="stylesheet" href="{{ Vite::asset('resources/css/storefront.css') }}"></noscript>
+    @elseif(request()->routeIs('home') && !$preview)
+        <link rel="stylesheet" href="{{ Vite::asset('resources/css/storefront.css') }}" media="print" fetchpriority="low" onload="this.media='all';this.onload=null">
         <noscript><link rel="stylesheet" href="{{ Vite::asset('resources/css/storefront.css') }}"></noscript>
     @else
         @vite('resources/css/storefront.css')

@@ -43,6 +43,20 @@ if (!/^http:\/\/(?:localhost|127\.0\.0\.1):[0-9]+$/.test(base)) throw Error('Loo
         await first.goto(base + '/products');
         assert.equal(await intro.isVisible(), false);
 
+        const returning = await open({ storageState: await first.context().storageState() });
+        await returning.addInitScript(() => localStorage.setItem('tomor-alain:storefront-visited', '1'));
+        const releaseReturning = await holdAsset(returning, '**/build/assets/storefront-*.css');
+        try {
+            await returning.goto(base + '/', { waitUntil: 'commit' });
+            await returning.waitForFunction(() => document.querySelector('.premium-hero'));
+            assert.equal(await returning.locator('#storefront-intro').isVisible(), false);
+            assert.equal(await returning.locator('[data-intro-stylesheet]').getAttribute('media'), 'all');
+            assert.equal(await returning.evaluate(() => performance.getEntriesByName('first-contentful-paint').length), 0);
+        } finally {
+            releaseReturning();
+        }
+        await returning.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);
+
         const slow = await open({ reducedMotion: 'reduce' });
         const unblock = await holdAsset(slow, '**/build/assets/storefront-*.css');
         await slow.addInitScript(() => {

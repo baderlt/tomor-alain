@@ -3,16 +3,16 @@
     $prefix = $rowKey === null ? '' : 'variants['.$rowKey.']';
     $dot = $rowKey === null ? 'country_prices.' : 'variants.'.$rowKey.'.country_prices.';
 @endphp
-<p>{{ __('catalog-pricing.help') }}</p>
-<div class="payment-configuration-grid">
+<p class="country-price-help">{{ __('catalog-pricing.help') }}</p>
+<div class="country-price-grid">
     @foreach(['QA' => ['QAR', 2], 'OM' => ['OMR', 3]] as $code => [$currency, $scale])
         @php
             $pivot = $saved->get($code)?->pivot;
             $clear = !$template && in_array(old($dot.$code.'.clear'), [true, 1, '1'], true);
             $step = $scale === 3 ? '0.001' : '0.01';
         @endphp
-        <fieldset class="payment-credentials-card" data-country-price>
-            <legend>{{ __('admin.countries.'.$code) }} · <bdi>{{ $currency }}</bdi></legend>
+        <fieldset class="country-price-card" data-country-price>
+            <legend>{{ __('admin.countries.'.$code) }} <bdi>{{ $currency }}</bdi></legend>
             @foreach(['price' => 'regular_price', 'promo_price' => 'promo_price'] as $field => $label)
                 @php
                     $suffix = '[country_prices]['.$code.']['.$field.']';
@@ -37,11 +37,11 @@
                 </label>
             @endforeach
             @php($suffix = '[country_prices]['.$code.'][clear]')
-            <label class="checkbox switch-line">
+            <label class="country-price-clear">
                 <input type="checkbox" value="1" data-clear-price @checked($clear)
                     @if($template) data-variant-price-name="{{ $suffix }}"
                     @else name="{{ $rowKey === null ? 'country_prices['.$code.'][clear]' : $prefix.$suffix }}" @endif>
-                {{ __('catalog-pricing.clear') }}
+                <span>{{ __('catalog-pricing.clear') }}</span>
             </label>
         </fieldset>
     @endforeach

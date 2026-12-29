@@ -186,7 +186,10 @@ async function verifyMarket(browser, { country, locale, width, method, phone, co
             await page.getByText('The cart’s delivery country changed.', {exact:false}).waitFor();
             assert.equal(await page.locator('body').getAttribute('data-market-code'), 'QA');
             assert.equal(await field.inputValue(), corrected);
-            assert.equal(await page.locator('[name=contact_country]').inputValue(), 'OM');
+            const contactCountry = page.locator('[name=contact_country]');
+            assert.equal(await contactCountry.inputValue(), 'QA');
+            // An explicit choice still lets the shopper use their existing Omani number.
+            await contactCountry.selectOption('OM');
             assert.equal(await city.inputValue(), '');
             assert.equal(await page.locator('#checkout-order-form [name="address"]').inputValue(), 'Fixture Street, Building 12');
             assert.equal(orderRequests, 0);
